@@ -9,7 +9,7 @@ const generateRefreshToken = (userId) => {
   return jwt.sign({ userId }, JWT.SECRET, { expiresIn: JWT.REFRESH_EXPIRES_IN });
 };
 
-const getMenuItems = (user) => {
+const getMenuItems = (user, configuredOptionalSubjects = []) => {
   const commonItems = [
     { name: 'Dashboard', path: '/dashboard', icon: 'dashboard' }
   ];
@@ -65,7 +65,14 @@ const getMenuItems = (user) => {
       { name: 'Live Test', path: '/live-test', icon: 'description' }
     ]
   };
-  const optionalSubjects = ['History', 'Geography', 'PSIR', 'Hindi', 'Mathematics'];
+  const optionalSubjectNames = new Map();
+  configuredOptionalSubjects.forEach(subject => {
+    if (typeof subject !== 'string' || !subject.trim()) return;
+    const name = subject.trim();
+    const key = name.toLocaleLowerCase();
+    if (!optionalSubjectNames.has(key)) optionalSubjectNames.set(key, name);
+  });
+  const optionalSubjects = [...optionalSubjectNames.values()];
   const qualifyingPapers = ['Paper A (Indian Language)', 'Paper B (English)'];
   const subjectGroup = (name, subjects, children) => ({
     name,
@@ -73,8 +80,32 @@ const getMenuItems = (user) => {
     icon: 'menu_book',
     children: subjects.map((subject) => ({ name: subject, path: '', icon: 'menu_book', children }))
   });
-  const optionalMentorshipGroup = subjectGroup('Optional Mentorship Course', optionalSubjects, mainsTrackChildren);
-  const optionalSeriesGroup = subjectGroup('Optional Test Series', optionalSubjects, mainsSeriesGroup.children);
+  const optionalMentorshipGroup = {
+    ...subjectGroup('Optional Mentorship Course', optionalSubjects, mainsTrackChildren),
+    children: optionalSubjects.map(subject => ({
+      name: subject,
+      path: '',
+      icon: 'menu_book',
+      children: mainsTrackChildren.map(child => child.name === 'Mains Test'
+        ? { ...child, path: '/mains-tests', queryParams: { optionalSubject: subject } }
+        : child)
+    }))
+  };
+  const optionalSeriesGroup = {
+    name: 'Optional Test Series',
+    path: '',
+    icon: 'edit_note',
+    children: optionalSubjects.map(subject => ({
+      name: subject,
+      path: '',
+      icon: 'menu_book',
+      children: [{
+        ...mainsSeriesGroup.children[0],
+        path: '/mains-test-series',
+        queryParams: { optionalSubject: subject }
+      }]
+    }))
+  };
   const essayGroup = { name: 'Essay', path: '', icon: 'edit_note', children: mainsTrackChildren };
   const qualifyingGroup = subjectGroup('Qualifying Papers', qualifyingPapers, mainsTrackChildren);
   const liveClassesMenu = {
@@ -263,9 +294,9 @@ const getMenuItems = (user) => {
         return [
           ...commonItems,
           { name: 'Mentorship Course', path: '', icon: 'school', children: mentorshipChildren },
-          optionalMentorshipGroup,
+          ...(optionalSubjects.length ? [optionalMentorshipGroup] : []),
           { name: 'Test Series', path: '', icon: 'event_note', children: testSeriesChildren },
-          optionalSeriesGroup,
+          ...(optionalSubjects.length ? [optionalSeriesGroup] : []),
           essayGroup,
           qualifyingGroup,
           liveClassesMenu,
@@ -276,9 +307,9 @@ const getMenuItems = (user) => {
         return [
           ...commonItems,
           { name: 'Mentorship Course', path: '', icon: 'school', children: mentorshipChildren },
-          optionalMentorshipGroup,
+          ...(optionalSubjects.length ? [optionalMentorshipGroup] : []),
           { name: 'Test Series', path: '', icon: 'event_note', children: testSeriesChildren },
-          optionalSeriesGroup,
+          ...(optionalSubjects.length ? [optionalSeriesGroup] : []),
           essayGroup,
           qualifyingGroup,
           liveClassesMenu,
@@ -352,7 +383,9 @@ const formatTestForStudent = (test) => ({
   status: test.status,
   introPage: test.introPage,
   introPageHi: test.introPageHi,
-  introFontSize: test.introFontSize
+  introFontSize: test.introFontSize,
+  subject: test.subject,
+  optionalSubject: test.optionalSubject
 });
 
 module.exports = {

@@ -1,4 +1,5 @@
 const ProctorSession = require('../models/ProctorSession');
+const Result = require('../models/Result');
 const { getPublicR2Url } = require('../config/r2');
 
 const publicUrlFromKey = key => key && process.env.R2_PUBLIC_URL
@@ -160,9 +161,47 @@ exports.adminList = async (req, res) => {
     .sort({ lastHeartbeatAt: -1 })
     .limit(200)
     .lean();
+  const pendingSubmissions = data.filter(item =>
+    item.status === 'active' &&
+    item.testModel !== 'LiveTest' &&
+    item.student?._id &&
+    item.test?._id
+  );
+  const submittedResults = pendingSubmissions.length
+    ? await Result.find({
+        $or: pendingSubmissions.map(item => ({ student: item.student._id, test: item.test._id }))
+      }).select('student test submittedAt').lean()
+    : [];
+  const submittedAtBySession = new Map(
+    submittedResults.map(result => [`${result.student}:${result.test}`, result.submittedAt])
+  );
+  const completedSessions = data
+    .map(item => {
+      const submittedAt = item.status === 'active' &&
+        item.testModel !== 'LiveTest' &&
+        item.student?._id &&
+        item.test?._id
+        ? submittedAtBySession.get(`${item.student._id}:${item.test._id}`)
+        : undefined;
+      return submittedAt ? { item, completedAt: submittedAt } : null;
+    })
+    .filter(Boolean);
+  if (completedSessions.length) {
+    await ProctorSession.bulkWrite(completedSessions.map(({ item, completedAt }) => ({
+      updateOne: {
+        filter: { _id: item._id, status: 'active' },
+        update: { $set: { status: 'completed', completedAt }, $unset: { liveSignal: 1 } }
+      }
+    })));
+  }
+  const completedAtBySession = new Map(
+    completedSessions.map(({ item, completedAt }) => [String(item._id), completedAt])
+  );
   res.set('Cache-Control', 'no-store');
   res.json({ success: true, data: data.map(item => ({
     ...item,
+    status: completedAtBySession.has(String(item._id)) ? 'completed' : item.status,
+    completedAt: completedAtBySession.get(String(item._id)) || item.completedAt,
     latestSnapshotUrl: publicUrlFromKey(item.latestSnapshotKey) || normalizeStoredR2Url(item.latestSnapshotUrl),
     recordingUrl: publicUrlFromKey(item.recordingKey) || normalizeStoredR2Url(item.recordingUrl),
     online: item.status === 'active' && item.lastHeartbeatAt >= cutoff

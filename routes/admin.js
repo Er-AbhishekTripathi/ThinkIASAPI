@@ -61,9 +61,17 @@ router.patch('/students/:id/block', async (req, res) => {
   } catch (error) { res.status(400).json({ message: error.message }); }
 });
 router.patch('/students/:id/profile', async (req, res) => {
-  const { fullName, email, phone } = req.body;
+  const { fullName, email, phone, newPassword, confirmPassword } = req.body;
   if ([fullName, email, phone].some(value => typeof value !== 'string' || !value.trim())) {
     return res.status(400).json({ message: 'Name, email, and phone are required.' });
+  }
+  const passwordProvided = newPassword !== undefined || confirmPassword !== undefined;
+  if (passwordProvided && (
+    typeof newPassword !== 'string' ||
+    newPassword.length < 6 ||
+    newPassword !== confirmPassword
+  )) {
+    return res.status(400).json({ message: 'New password and confirmation must match and contain at least 6 characters.' });
   }
 
   try {
@@ -74,6 +82,7 @@ router.patch('/students/:id/profile', async (req, res) => {
     student.fullName = fullName.trim();
     student.email = email.trim().toLowerCase();
     student.phone = phone.trim();
+    if (passwordProvided) student.password = newPassword;
     await student.save();
 
     res.json({

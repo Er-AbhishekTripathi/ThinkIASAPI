@@ -15,17 +15,6 @@ const topicwiseDirectorySchema = new mongoose.Schema({
   category: {
     type: String,
     required: true,
-    enum: [
-      'prelims-paper-1',
-      'prelims-paper-2',
-      'gs1-analysis', 
-      'gs2-analysis', 
-      'gs3-analysis', 
-      'gs4-analysis', 
-      'essay-analysis', 
-      'optional-subjects',
-      'qualifying-paper'
-    ],
     index: true
   },
   path: {

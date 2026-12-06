@@ -2,6 +2,7 @@ const Test = require('../models/Test');
 const Result = require('../models/Result');
 const Question = require('../models/Question');
 const QbankState = require('../models/QbankState');
+const TestSeries = require('../models/TestSeries');
 
 class TestService {
   static async getQbankTestVisibility() {
@@ -16,17 +17,23 @@ class TestService {
   }
 
   static async isStudentTestVisible(test) {
-    if (!test?.isActive) return false;
+    if (!test?.isActive || !Array.isArray(test.questionUids) || test.questionUids.length === 0) return false;
+    if (test.seriesId) {
+      const series = await TestSeries.findById(test.seriesId).select('status isActive').lean();
+      if (!series || !series.isActive || series.status !== 'live') return false;
+    }
     if (!test.qbankKey) return true;
 
     const visibility = await this.getQbankTestVisibility();
     return visibility.get(String(test.qbankKey)) === true;
   }
 
-  static async filterDraftQbankTests(tests) {
+  static async filterVisibleStudentTests(tests) {
     const visibility = await this.getQbankTestVisibility();
     return tests.filter(test =>
-      !test.qbankKey || visibility.get(String(test.qbankKey)) === true
+      Array.isArray(test.questionUids) &&
+      test.questionUids.length > 0 &&
+      (!test.qbankKey || visibility.get(String(test.qbankKey)) === true)
     );
   }
 
@@ -101,7 +108,7 @@ class TestService {
     .sort({ startTime: 1 })
     .exec();
 
-  const visibleTests = await this.filterDraftQbankTests(tests);
+  const visibleTests = await this.filterVisibleStudentTests(tests);
   return visibleTests.filter(test => new Date(test.endTime) > now || reopenIds.has(String(test._id)));
 }
 
@@ -217,13 +224,17 @@ class TestService {
       .exec();
   }
 
-  static async getAvailableMainsTestsForStudent(userId) {
+  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '') {
       const now = new Date();
       const ExamReopen = require('../models/ExamReopen');
       const reopens = userId ? await ExamReopen.find({ user: userId, until: { $gte: now } }).select('test') : [];
+      const subjectFilter = optionalSubject
+        ? { optionalSubject }
+        : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
       const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',
+        ...subjectFilter,
         $and: [
           { $or: [{ endTime: { $gt: now } }, { _id: { $in: reopens.map(item => item.test) } }] },
           { $or: [{ seriesId: null }, { seriesId: { $exists: false } }] }
@@ -236,7 +247,7 @@ class TestService {
         })
         .sort({ startTime: 1 })
         .exec();
-      return this.filterDraftQbankTests(tests);
+      return this.filterVisibleStudentTests(tests);
   }
 }
 

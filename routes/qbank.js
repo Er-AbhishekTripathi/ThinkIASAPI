@@ -20,7 +20,10 @@ const parseDate = (date, time) => {
 
 const parseScheduleEnd = (date, startTime, duration, status) => {
   const parsed = parseDate(date);
-  if (parsed) return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
+  if (parsed) {
+    if (typeof date === 'string' && date.includes('T')) return parsed;
+    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
+  }
   if (status === 'live') return new Date('2099-12-31T23:59:59.999Z');
   if (!startTime) return null;
   return new Date(startTime.getTime() + duration * 60000);
@@ -89,6 +92,8 @@ router.put('/state', async (req, res, next) => {
       const payload = {
         title: String(item.name || item.title || 'Prelims Test'),
         description: String(item.description || ''),
+        subject: typeof item.subject === 'string' ? item.subject.trim() : '',
+        optionalSubject: typeof item.optionalSubject === 'string' ? item.optionalSubject.trim() : '',
         startTime: startTime || new Date(),
         endTime: endTime || new Date((startTime || new Date()).getTime() + duration * 60000),
         duration,

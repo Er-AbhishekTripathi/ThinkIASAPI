@@ -5,6 +5,7 @@ const { handleError } = require('../middleware/errorHandler');
 const messages = require('../utils/messages');
 const { examWindow, activeReopen } = require('../utils/examAccess');
 const { canAccessPlan } = require('../utils/planAccess');
+const ProctorSession = require('../models/ProctorSession');
 
 const getTests = async (req, res) => {
   try {
@@ -18,8 +19,11 @@ const getTests = async (req, res) => {
         const message = kind === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.';
         return res.status(403).json({ success: false, message });
       }
+      const optionalSubject = typeof req.query.optionalSubject === 'string'
+        ? req.query.optionalSubject.trim()
+        : '';
       tests = kind === 'mains'
-        ? await TestService.getAvailableMainsTestsForStudent(req.user._id)
+        ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject)
         : await TestService.getAvailableTestsForStudent(req.user._id);
       
       // Check submission status for each test
@@ -116,6 +120,15 @@ const submitTest = async (req, res) => {
       answers,
       timeTaken
     );
+
+    try {
+      await ProctorSession.updateOne(
+        { student: req.user._id, test: req.params.id, status: { $ne: 'completed' } },
+        { $set: { status: 'completed', completedAt: new Date() }, $unset: { liveSignal: 1 } }
+      );
+    } catch (error) {
+      console.error('Unable to complete proctoring session after test submission:', error);
+    }
 
     res.json({
       message: messages.en.submissionSuccess,

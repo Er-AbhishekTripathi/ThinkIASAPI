@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const schema = new mongoose.Schema({
   kind: { type: String, enum: ['pre', 'mains'], required: true, index: true },
+  subject: { type: String, trim: true, default: '' },
+  optionalSubject: { type: String, trim: true, default: '' },
   name: { type: String, required: true, trim: true }, nameHi: { type: String, default: '' },
   description: { type: String, required: true }, descriptionHi: { type: String, default: '' },
   intro: { type: String, default: '', maxlength: 20000 }, introHi: { type: String, default: '', maxlength: 20000 },

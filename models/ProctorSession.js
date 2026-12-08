@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const proctorSessionSchema = new mongoose.Schema({
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   testModel: { type: String, enum: ['Test', 'LiveTest'], default: 'Test' },
+  captureMode: { type: String, enum: ['camera', 'screen', 'camera_screen'], default: 'camera' },
   test: { type: mongoose.Schema.Types.ObjectId, refPath: 'testModel', required: true, index: true },
   status: { type: String, enum: ['active', 'completed', 'camera_denied', 'interrupted'], default: 'active' },
   consentedAt: Date,

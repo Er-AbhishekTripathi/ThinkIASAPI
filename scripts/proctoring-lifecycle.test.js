@@ -44,11 +44,13 @@ test('screen-only monitoring starts from the explicitly shared display stream', 
 
   await service.startScreenOnly('test-1', preview);
 
-  assert.equal(capturedOptions.video.displaySurface, 'browser');
+  assert.equal(capturedOptions.monitorTypeSurfaces, 'include');
+  assert.equal(capturedOptions.selfBrowserSurface, 'include');
   assert.equal(initialized[0], 'test-1');
   assert.equal(initialized[1], screenStream);
   assert.equal(initialized[2], preview);
   assert.equal(initialized[3], 'Test');
+  assert.equal(initialized[4], 'screen');
   assert.equal(service.screenActive(), true);
   assert.equal(service.starting(), false);
 });

@@ -80,10 +80,12 @@ exports.closeLiveView = async (req, res) => {
 
 exports.start = async (req, res) => {
   try {
-    const { testId, consent, testType } = req.body;
+    const { testId, consent, testType, captureMode } = req.body;
     if (!testId) return res.status(400).json({ success: false, message: 'testId is required' });
     const status = consent ? 'active' : 'camera_denied';
-    const update = { status, testModel: testType === 'LiveTest' ? 'LiveTest' : 'Test', consentedAt: consent ? new Date() : undefined, lastHeartbeatAt: new Date() };
+    const validCaptureModes = ['camera', 'screen', 'camera_screen'];
+    if (captureMode && !validCaptureModes.includes(captureMode)) return res.status(400).json({ success: false, message: 'Invalid captureMode' });
+    const update = { status, testModel: testType === 'LiveTest' ? 'LiveTest' : 'Test', captureMode: captureMode || 'camera', consentedAt: consent ? new Date() : undefined, lastHeartbeatAt: new Date() };
     if (!consent) update.$push = { violations: { type: 'camera_denied' } };
     const data = await ProctorSession.findOneAndUpdate(
       { student: req.user._id, test: testId },

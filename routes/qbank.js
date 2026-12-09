@@ -52,9 +52,13 @@ router.put('/state', async (req, res, next) => {
       const englishOptions = Array.isArray(question.options)
         ? question.options.map((option) => typeof option === 'string' ? option : String(option?.en || option?.english || option || ''))
         : [];
-      const hindiOptions = Array.isArray(question.hiOptions)
-        ? question.hiOptions.map((option) => typeof option === 'string' ? option : String(option?.hi || option?.hindi || option || ''))
-        : [];
+      const storedHindiOptions = Array.isArray(question.optionsHi)
+        ? question.optionsHi
+        : Array.isArray(question.hiOptions)
+          ? question.hiOptions
+          : [];
+      const hindiOptions = storedHindiOptions
+        .map((option) => typeof option === 'string' ? option : String(option?.hi || option?.hindi || option || ''));
       const options = [0, 1, 2, 3].map((index) => ({
         english: englishOptions[index] || `Option ${index + 1}`,
         hindi: hindiOptions[index] || ''

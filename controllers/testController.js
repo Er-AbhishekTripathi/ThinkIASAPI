@@ -89,7 +89,14 @@ const getTestById = async (req, res) => {
         totalMarks: test.totalMarks,
         submitted: false,
         reopened: window.reopened,
-        questions: (test.questions || []).map(q => ({ uid: q.uid, question: q.question, options: q.options }))
+        questions: (test.questions || []).map(q => ({
+          uid: q.uid,
+          question: q.question,
+          options: (q.options || []).map(option => ({
+            english: option.english || '',
+            hindi: option.hindi || ''
+          }))
+        }))
       });
     }
     const test = await TestService.getTestWithValidation(req.params.id, req.user._id, req.user.role);

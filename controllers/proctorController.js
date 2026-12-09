@@ -85,14 +85,32 @@ exports.start = async (req, res) => {
     const status = consent ? 'active' : 'camera_denied';
     const validCaptureModes = ['camera', 'screen', 'camera_screen'];
     if (captureMode && !validCaptureModes.includes(captureMode)) return res.status(400).json({ success: false, message: 'Invalid captureMode' });
-    const update = { status, testModel: testType === 'LiveTest' ? 'LiveTest' : 'Test', captureMode: captureMode || 'camera', consentedAt: consent ? new Date() : undefined, lastHeartbeatAt: new Date() };
-    if (!consent) update.$push = { violations: { type: 'camera_denied' } };
+    const now = new Date();
+    const update = {
+      $set: {
+        status,
+        testModel: testType === 'LiveTest' ? 'LiveTest' : 'Test',
+        captureMode: captureMode || 'camera',
+        consentedAt: consent ? now : undefined,
+        lastHeartbeatAt: now
+      }
+    };
+    if (consent) {
+      update.$push = {
+        recordings: { captureMode: captureMode || 'camera', status: 'active', startedAt: now }
+      };
+    } else {
+      update.$push = { violations: { type: 'camera_denied' } };
+    }
     const data = await ProctorSession.findOneAndUpdate(
       { student: req.user._id, test: testId },
       update,
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
     );
-    res.json({ success: true, data });
+    const recording = consent && Array.isArray(data?.recordings)
+      ? data.recordings[data.recordings.length - 1]
+      : null;
+    res.json({ success: true, data, recordingId: recording?._id });
   } catch (error) { res.status(400).json({ success: false, message: error.message }); }
 };
 
@@ -117,9 +135,18 @@ exports.snapshot = async (req, res) => {
 
 exports.end = async (req, res) => {
   try {
+    const now = new Date();
+    const recordingId = req.body?.recordingId;
+    const filter = { _id: req.params.id, student: req.user._id, status: { $ne: 'completed' } };
+    const update = { $set: { status: 'completed', completedAt: now }, $unset: { liveSignal: 1 } };
+    if (recordingId) {
+      filter['recordings._id'] = recordingId;
+      update.$set['recordings.$.status'] = 'upload_pending';
+      update.$set['recordings.$.endedAt'] = now;
+    }
     const data = await ProctorSession.findOneAndUpdate(
-      { _id: req.params.id, student: req.user._id, status: { $ne: 'completed' } },
-      { $set: { status: 'completed', completedAt: new Date() }, $unset: { liveSignal: 1 } },
+      filter,
+      update,
       { new: true }
     );
     if (!data && !await ProctorSession.exists({ _id: req.params.id, student: req.user._id })) {
@@ -132,12 +159,22 @@ exports.end = async (req, res) => {
 exports.complete = async (req, res) => {
   if (!req.file) return res.status(400).json({ success: false, message: 'A WebM or MP4 recording is required' });
   const recordingUrl = getPublicR2Url(req.file);
+  const recordingId = req.body?.recordingId;
+  const filter = { _id: req.params.id, student: req.user._id };
+  const update = {
+    $set: { status: 'completed', completedAt: new Date(), lastHeartbeatAt: new Date(), recordingUrl, recordingKey: req.file.key },
+    $unset: { liveSignal: 1 }
+  };
+  if (recordingId) {
+    filter['recordings._id'] = recordingId;
+    update.$set['recordings.$.status'] = 'completed';
+    update.$set['recordings.$.endedAt'] = new Date();
+    update.$set['recordings.$.recordingUrl'] = recordingUrl;
+    update.$set['recordings.$.recordingKey'] = req.file.key;
+  }
   const data = await ProctorSession.findOneAndUpdate(
-    { _id: req.params.id, student: req.user._id },
-    {
-      $set: { status: 'completed', completedAt: new Date(), lastHeartbeatAt: new Date(), recordingUrl, recordingKey: req.file.key },
-      $unset: { liveSignal: 1 }
-    },
+    filter,
+    update,
     { new: true }
   );
   if (!data) return res.status(404).json({ success: false, message: 'Monitoring session not found' });
@@ -206,6 +243,11 @@ exports.adminList = async (req, res) => {
     completedAt: completedAtBySession.get(String(item._id)) || item.completedAt,
     latestSnapshotUrl: publicUrlFromKey(item.latestSnapshotKey) || normalizeStoredR2Url(item.latestSnapshotUrl),
     recordingUrl: publicUrlFromKey(item.recordingKey) || normalizeStoredR2Url(item.recordingUrl),
+    recordings: (item.recordings || []).map(recording => ({
+      ...recording,
+      recordingUrl: publicUrlFromKey(recording.recordingKey) || normalizeStoredR2Url(recording.recordingUrl)
+    })),
+    recordingCount: (item.recordings || []).length || (item.recordingUrl ? 1 : 0),
     online: item.status === 'active' && item.lastHeartbeatAt >= cutoff
   })) });
 };

@@ -9,7 +9,7 @@ test('screen-only sessions persist their capture mode for admin monitoring', asy
   const ProctorSession = {
     findOneAndUpdate: async (_query, value) => {
       update = value;
-      return { _id: 'session-1', ...value };
+      return { _id: 'session-1', captureMode: 'screen', recordings: [{ _id: 'recording-1' }] };
     }
   };
   const module = { exports: {} };
@@ -36,6 +36,8 @@ test('screen-only sessions persist their capture mode for admin monitoring', asy
     json(value) { response = value; }
   });
 
-  assert.equal(update.captureMode, 'screen');
+  assert.equal(update.$set.captureMode, 'screen');
+  assert.equal(update.$push.recordings.captureMode, 'screen');
   assert.equal(response.data.captureMode, 'screen');
+  assert.equal(response.recordingId, 'recording-1');
 });

@@ -73,6 +73,51 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
   assert.equal(studentTest.optionalSubject, 'Geography');
 });
 
+test('QBank Suite Hindi options are synchronized to test questions', async t => {
+  let syncedQuestion;
+  const route = loadModule('routes/qbank.js', {
+    '../models/Test': { findOneAndUpdate: async () => {} },
+    '../models/Question': {
+      findOneAndUpdate: async (_filter, payload) => { syncedQuestion = payload; }
+    },
+    '../models/QbankState': { findOneAndUpdate: async () => {} },
+    '../models/User': { findOne: () => ({ select: async () => ({ _id: 'admin-id' }) }) }
+  });
+  const app = express();
+  app.use(express.json());
+  app.use('/qbank', route);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/qbank/state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      questions: [{
+        id: 'prelims-question-1',
+        en: 'Choose the correct combination',
+        hi: 'सही संयोजन चुनें',
+        options: ['1 and 2', '2 and 3', '3 only', '3 and 4'],
+        optionsHi: ['1 और 2', '2 और 3', 'केवल 3', '3 और 4'],
+        correct: 'A'
+      }],
+      tests: []
+    })
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(syncedQuestion.options)),
+    [
+      { english: '1 and 2', hindi: '1 और 2' },
+      { english: '2 and 3', hindi: '2 और 3' },
+      { english: '3 only', hindi: 'केवल 3' },
+      { english: '3 and 4', hindi: '3 और 4' }
+    ]
+  );
+});
+
 test('Mains test API defaults to tests without an optional subject and supports subject links', async () => {
   const filters = [];
   const readyAfter = new Date(Date.now() + 60_000);

@@ -10,14 +10,24 @@ function createService(post, browser = {}) {
   const exports = {};
   vm.runInNewContext(output, {
     exports, Blob, FormData, clearInterval, cancelAnimationFrame() {}, navigator: browser.navigator,
+    window: { setTimeout: () => 1, clearTimeout() {} },
     require(name) {
       if (name === '@angular/core') return { Injectable: () => value => value, signal: initial => { let value = initial; const read = () => value; read.set = next => { value = next; }; return read; } };
-      if (name === 'rxjs') return { firstValueFrom: value => value };
+      if (name === 'rxjs') return {
+        firstValueFrom: value => Promise.resolve(value),
+        filter: () => source => source,
+        tap: () => source => source
+      };
       if (name.includes('environment')) return { environment: { apiUrl: '/api' } };
       return {};
     }
   });
-  const service = new exports.ProctoringService({ post });
+  const service = new exports.ProctoringService({
+    post(...args) {
+      const request = post(...args);
+      return { pipe: (...operators) => operators.reduce((source, operator) => operator(source), request) };
+    }
+  });
   service.sessionId = 'session-1';
   service.active.set(true);
   service.screenActive.set(true);
@@ -89,4 +99,18 @@ test('upload failure leaves capture stopped and retains recording for retry', as
   await service.finish();
   assert.equal(service.pendingRecording(), false);
   assert.equal(service.chunks.length, 0);
+});
+
+test('exam exit stops a screen-share stream preserved for fullscreen resume', async () => {
+  const { service, tracks } = createService(async () => {});
+  service.captureMode = 'screen';
+
+  await service.finishForFullscreenExit();
+  assert.ok(tracks.every(track => !track.stopped));
+
+  await service.finishForExamExit();
+
+  assert.ok(tracks.every(track => track.stopped));
+  assert.equal(service.pausedStream, undefined);
+  assert.equal(service.resumeCaptureMode, undefined);
 });

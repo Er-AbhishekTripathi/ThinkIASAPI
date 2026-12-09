@@ -18,6 +18,7 @@ const connectDB = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { requestLogger } = require('./utils/logger');
 const initializeAdmin = require('./utils/initializeAdmin');
+const { closeExpiredTestSeries } = require('./services/testSeriesLifecycle');
 
 const app = express();
 
@@ -185,4 +186,21 @@ app.listen(PORT, '0.0.0.0', () => {
   
   // Initialize admin user
   initializeAdmin();
+
+  let closingExpiredSeries = false;
+  const closeExpiredSeries = async () => {
+    if (closingExpiredSeries) return;
+    closingExpiredSeries = true;
+    try {
+      const closedCount = await closeExpiredTestSeries();
+      if (closedCount) console.log(`Closed ${closedCount} expired test series.`);
+    } catch (error) {
+      console.error('Unable to close expired test series:', error.message);
+    } finally {
+      closingExpiredSeries = false;
+    }
+  };
+  closeExpiredSeries();
+  const expiryTimer = setInterval(closeExpiredSeries, 60_000);
+  expiryTimer.unref();
 });

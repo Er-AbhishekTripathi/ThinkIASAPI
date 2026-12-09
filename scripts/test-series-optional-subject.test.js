@@ -32,7 +32,7 @@ test('Mains test-series listing separates unassigned series from subject-specifi
     '../models/Question': {},
     '../models/MainsQuestion': {},
     '../models/Result': { find: () => emptyQuery([]) },
-    '../models/ExamReopen': { find: () => ({ lean: async () => [] }) },
+    '../models/ExamReopen': { find: () => ({ select: () => ({ lean: async () => [] }) }) },
     '../models/User': {},
     '../middleware/auth': {
       auth: (req, _res, next) => {
@@ -42,6 +42,7 @@ test('Mains test-series listing separates unassigned series from subject-specifi
       adminAuth: (_req, _res, next) => next()
     },
     '../services/firebaseNotificationService': { publishSystemNotification: async () => {} },
+    '../services/testSeriesLifecycle': { closeExpiredTestSeries: async () => {} },
     '../utils/examAccess': { examWindow: () => ({}) },
     '../utils/istTime': { slotDateTime: () => new Date(), calendarDay: () => '', fromIst: () => new Date() }
   });
@@ -56,31 +57,86 @@ test('Mains test-series listing separates unassigned series from subject-specifi
   assert.equal(generalResponse.status, 200);
   assert.deepEqual(JSON.parse(JSON.stringify(capturedFilters[0])), {
     kind: 'mains',
-    status: 'live',
-    isActive: true,
+    $or: [{ status: 'live', isActive: true }],
     optionalSubject: { $in: ['', null] }
+  });
+
+  const allResponse = await fetch(`${baseUrl}?includeOptionalSubjects=true`);
+  assert.equal(allResponse.status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(capturedFilters[1])), {
+    kind: 'mains',
+    $or: [{ status: 'live', isActive: true }]
   });
 
   const subjectResponse = await fetch(`${baseUrl}?optionalSubject=History`);
   assert.equal(subjectResponse.status, 200);
-  assert.deepEqual(JSON.parse(JSON.stringify(capturedFilters[1])), {
+  assert.deepEqual(JSON.parse(JSON.stringify(capturedFilters[2])), {
     kind: 'mains',
-    status: 'live',
-    isActive: true,
+    $or: [{ status: 'live', isActive: true }],
     optionalSubject: { $regex: '^History$', $options: 'i' }
   });
 });
 
-test('student series listing hides questionless slots and series', async t => {
+test('Mains test listing includes optional subjects only when requested', async () => {
+  const filters = [];
+  const test = {
+    _id: 'optional-test',
+    questionUids: ['question-1'],
+    endTime: new Date(Date.now() + 60_000)
+  };
+  const testService = loadModule('services/testService.js', {
+    '../models/Test': {
+      find: filter => {
+        filters.push(filter);
+        const query = {
+          populate: () => query,
+          sort: () => query,
+          exec: async () => [test]
+        };
+        return query;
+      }
+    },
+    '../models/Result': {},
+    '../models/Question': {},
+    '../models/QbankState': {
+      findOne: () => ({
+        sort() { return this; },
+        select() { return this; },
+        lean: async () => null
+      })
+    },
+    '../models/TestSeries': {},
+    '../models/ExamReopen': {
+      find: () => ({
+        select() { return this; },
+        then: resolve => Promise.resolve([]).then(resolve)
+      })
+    }
+  });
+
+  const allSubjectTests = await testService.getAvailableMainsTestsForStudent('student-id', '', true);
+  assert.deepEqual(allSubjectTests.map(item => item._id), ['optional-test']);
+  assert.equal(Object.prototype.hasOwnProperty.call(filters[0], 'optionalSubject'), false);
+
+  await testService.getAvailableMainsTestsForStudent('student-id');
+  assert.deepEqual(JSON.parse(JSON.stringify(filters[1].$or)), [
+    { optionalSubject: '' },
+    { optionalSubject: { $exists: false } },
+    { optionalSubject: null }
+  ]);
+});
+
+test('student series listing supports all-subject queries and returns scheduled slots', async t => {
   const papers = [
     { _id: 'exam-ready', seriesId: 'series-ready', slotId: 'slot-ready', title: 'Ready test', questionUids: ['question-1'] },
     { _id: 'exam-empty', seriesId: 'series-ready', slotId: 'slot-empty', title: 'Empty test', questionUids: [] },
     { _id: 'exam-only-empty', seriesId: 'series-empty', slotId: 'slot-only-empty', title: 'Empty series test', questionUids: [] }
   ];
-  const makeSeries = (id, name, slotIds) => {
+  const makeSeries = (id, name, slotIds, optionalSubject) => {
     const item = {
       _id: id,
       name,
+      optionalSubject,
       kind: 'mains',
       status: 'live',
       isActive: true,
@@ -104,8 +160,8 @@ test('student series listing hides questionless slots and series', async t => {
     return item;
   };
   const series = [
-    makeSeries('series-ready', 'Series with questions', ['slot-ready', 'slot-empty']),
-    makeSeries('series-empty', 'Series without questions', ['slot-only-empty'])
+    makeSeries('series-ready', 'Geography Series', ['slot-ready', 'slot-empty'], 'Geography'),
+    makeSeries('series-empty', 'History Series', ['slot-only-empty'], 'History')
   ];
   const seriesById = new Map(series.map(item => [item._id, item]));
   const Test = {
@@ -129,14 +185,18 @@ test('student series listing hides questionless slots and series', async t => {
   };
   const route = loadModule('routes/testSeries.js', {
     '../models/TestSeries': {
-      find: () => ({ sort: async () => series }),
+      find: filter => ({
+        sort: async () => filter.optionalSubject?.$regex
+          ? series.filter(item => new RegExp(filter.optionalSubject.$regex, filter.optionalSubject.$options).test(item.optionalSubject))
+          : series
+      }),
       findOne: async filter => seriesById.get(String(filter._id)) || null
     },
     '../models/Test': Test,
     '../models/Question': {},
     '../models/MainsQuestion': {},
     '../models/Result': { find: () => ({ select: () => ({ lean: async () => [] }) }) },
-    '../models/ExamReopen': { find: () => ({ lean: async () => [] }) },
+    '../models/ExamReopen': { find: () => ({ select: () => ({ lean: async () => [] }) }) },
     '../models/User': {},
     '../middleware/auth': {
       auth: (req, _res, next) => {
@@ -146,6 +206,7 @@ test('student series listing hides questionless slots and series', async t => {
       adminAuth: (_req, _res, next) => next()
     },
     '../services/firebaseNotificationService': { publishSystemNotification: async () => {} },
+    '../services/testSeriesLifecycle': { closeExpiredTestSeries: async () => {} },
     '../utils/examAccess': { examWindow: () => ({}) },
     '../utils/istTime': { slotDateTime: () => new Date('2026-12-02T15:30:00Z'), calendarDay: () => '', fromIst: () => new Date() }
   });
@@ -159,9 +220,14 @@ test('student series listing hides questionless slots and series', async t => {
   const response = await fetch(`${baseUrl}/student/all?optionalSubject=Geography`);
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.deepEqual(body.data.map(item => item.name), ['Series with questions']);
-  assert.equal(body.data[0].totalTests, 1);
-  assert.deepEqual(body.data[0].testDates.map(slot => slot._id), ['slot-ready']);
+  assert.deepEqual(body.data.map(item => item.name), ['Geography Series']);
+  assert.equal(body.data[0].totalTests, 2);
+  assert.deepEqual(body.data[0].testDates.map(slot => slot._id), ['slot-ready', 'slot-empty']);
+
+  const allSubjectsResponse = await fetch(`${baseUrl}/student/all?includeOptionalSubjects=true`);
+  assert.equal(allSubjectsResponse.status, 200);
+  const allSubjectsBody = await allSubjectsResponse.json();
+  assert.deepEqual(allSubjectsBody.data.map(item => item.name), ['Geography Series', 'History Series']);
 
   const emptySlotResponse = await fetch(`${baseUrl}/series-ready/slots/slot-empty/questions`);
   assert.equal(emptySlotResponse.status, 404);

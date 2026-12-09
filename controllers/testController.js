@@ -22,8 +22,9 @@ const getTests = async (req, res) => {
       const optionalSubject = typeof req.query.optionalSubject === 'string'
         ? req.query.optionalSubject.trim()
         : '';
+      const includeOptionalSubjects = req.query.includeOptionalSubjects === 'true';
       tests = kind === 'mains'
-        ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject)
+        ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject, includeOptionalSubjects)
         : await TestService.getAvailableTestsForStudent(req.user._id);
       
       // Check submission status for each test
@@ -66,7 +67,7 @@ const getTestById = async (req, res) => {
       }
       const test = await TestService.getTestById(req.params.id, { populateQuestions: true });
       if (!test) return res.status(404).json({ message: messages.en.testNotFound });
-      if (!await TestService.isStudentTestVisible(test)) {
+      if (!await TestService.isStudentTestVisible(test, req.user._id)) {
         return res.status(404).json({ message: messages.en.testNotFound });
       }
       const existingResult = await ResultService.getStudentTestResult(req.params.id, req.user._id);
@@ -112,7 +113,7 @@ const submitTest = async (req, res) => {
       return res.status(403).json({ success: false, message: 'An active Prelims plan is required.' });
     }
     const test = await TestService.getTestById(req.params.id);
-    if (!await TestService.isStudentTestVisible(test)) {
+    if (!await TestService.isStudentTestVisible(test, req.user._id)) {
       return res.status(404).json({ message: messages.en.testNotFound });
     }
     const { answers, timeTaken } = req.body;
@@ -161,7 +162,7 @@ const checkTestAvailability = async (req, res) => {
     if (!test) {
       return res.status(404).json({ message: messages.en.testNotFound });
     }
-    if (req.user.role === 'student' && !await TestService.isStudentTestVisible(test)) {
+    if (req.user.role === 'student' && !await TestService.isStudentTestVisible(test, req.user._id)) {
       return res.status(404).json({ message: messages.en.testNotFound });
     }
 

@@ -7,6 +7,7 @@ const { normalizeMaterialLink } = require('../utils/materialLink');
 const TestSeries = require('../models/TestSeries');
 const Question = require('../models/Question');
 const mongoose = require('mongoose');
+const { getTestSeriesEndTime, shouldCompleteTestSeries } = require('../utils/testSeriesSchedule');
 
 const question = () => ({ question: {english: 'Capital of India?', hindi: 'भारत की राजधानी?'}, description: {english:'',hindi:''}, options: ['Delhi','Mumbai','Chennai','Kolkata'].map(english=>({english,hindi:''})), correctAnswer: 0, tags: [] });
 const series = changes => new TestSeries({ kind:'mains', name:'Series', description:'Practice', startDate:'2026-09-01', endDate:'2026-09-30', testDates:[{date:'2026-09-10',time:'09:00',duration:180}], createdBy: new mongoose.Types.ObjectId(), ...changes });
@@ -42,6 +43,22 @@ test('series validates schedule range, unique slots and time format', async () =
   await assert.rejects(series({testDates:[{date:'2026-10-01',time:'09:00',duration:180}]}).validate(), /within the series/);
   await assert.rejects(series({testDates:[{date:'2026-09-10',time:'25:00',duration:180}]}).validate());
   await assert.rejects(series({testDates:[{date:'2026-09-10',time:'09:00',duration:180},{date:'2026-09-10',time:'09:00',duration:180}]}).validate(), /Duplicate/);
+});
+test('test series completes only after its last scheduled test slot ends', () => {
+  const schedule = {
+    status: 'live',
+    isActive: true,
+    testDates: [
+      { date: '2026-12-09', time: '10:00', duration: 60 },
+      { date: '2026-12-10', time: '09:30', duration: 120 }
+    ]
+  };
+  const end = getTestSeriesEndTime(schedule);
+
+  assert.equal(end.toISOString(), '2026-12-10T06:00:00.000Z');
+  assert.equal(shouldCompleteTestSeries(schedule, new Date('2026-12-10T05:59:59.999Z')), false);
+  assert.equal(shouldCompleteTestSeries(schedule, new Date('2026-12-10T06:00:00.000Z')), true);
+  assert.equal(shouldCompleteTestSeries({ ...schedule, status: 'draft' }, new Date('2026-12-11')), false);
 });
 test('upgrade retains previous access including combo', () => {
   assert.equal(mergePlanAccess('fresh','pre'),'pre');

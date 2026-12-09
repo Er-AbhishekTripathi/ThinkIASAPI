@@ -16,11 +16,17 @@ class TestService {
     }).filter(([key]) => key));
   }
 
-  static async isStudentTestVisible(test) {
+  static async isStudentTestVisible(test, userId) {
     if (!test?.isActive || !Array.isArray(test.questionUids) || test.questionUids.length === 0) return false;
     if (test.seriesId) {
       const series = await TestSeries.findById(test.seriesId).select('status isActive').lean();
-      if (!series || !series.isActive || series.status !== 'live') return false;
+      if (!series) return false;
+      if (!series.isActive || series.status !== 'live') {
+        if (!userId) return false;
+        const ExamReopen = require('../models/ExamReopen');
+        const reopen = await ExamReopen.exists({ test: test._id, user: userId, until: { $gte: new Date() } });
+        if (!reopen) return false;
+      }
     }
     if (!test.qbankKey) return true;
 
@@ -224,13 +230,15 @@ class TestService {
       .exec();
   }
 
-  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '') {
+  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false) {
       const now = new Date();
       const ExamReopen = require('../models/ExamReopen');
       const reopens = userId ? await ExamReopen.find({ user: userId, until: { $gte: now } }).select('test') : [];
       const subjectFilter = optionalSubject
         ? { optionalSubject }
-        : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
+        : includeOptionalSubjects
+          ? {}
+          : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
       const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',

@@ -92,7 +92,16 @@ const getMenuItems = (user) => {
       ]
     }))
   };
-  const essayGroup = { name: 'Essay', path: '', icon: 'edit_note', children: mainsTrackChildren };
+  const essayQuery = { paper: 'Essay' };
+  const essayGroup = {
+    name: 'Essay',
+    path: '',
+    icon: 'edit_note',
+    children: mainsTrackChildren.map(child => ({
+      ...child,
+      queryParams: { ...(child.queryParams || {}), ...essayQuery }
+    }))
+  };
   const qualifyingGroup = subjectGroup('Qualifying Papers', qualifyingPapers, mainsTrackChildren);
   const liveClassesMenu = {
     name: 'Live classes',
@@ -365,7 +374,19 @@ const formatTestForStudent = (test) => ({
   examName: test.examName || '',
   paper: test.paper || '',
   subject: test.subject || '',
-  qbankKind: test.qbankKind
+  qbankKind: test.qbankKind,
+  optionalSubject: test.optionalSubject,
+  questionPaperPDF: test.questionPaperPDF || '',
+  questionPaperPDFHi: test.questionPaperPDFHi || '',
+  questionUids: Array.isArray(test.questionUids) ? test.questionUids : [],
+  questions: (Array.isArray(test.questions) ? test.questions : []).map((question) => {
+    const text = question?.question || {};
+    return {
+      uid: question.uid,
+      questionText: text.english || question.en || '',
+      questionTextHi: text.hindi || question.hi || ''
+    };
+  })
 });
 
 module.exports = {

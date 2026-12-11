@@ -18,8 +18,15 @@ const getTests = async (req, res) => {
         const message = kind === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.';
         return res.status(403).json({ success: false, message });
       }
+      const optionalSubject = typeof req.query.optionalSubject === 'string'
+        ? req.query.optionalSubject.trim()
+        : '';
+      const paper = typeof req.query.paper === 'string'
+        ? req.query.paper.trim()
+        : '';
+      const includeOptionalSubjects = req.query.includeOptionalSubjects === 'true';
       tests = kind === 'mains'
-        ? await TestService.getAvailableMainsTestsForStudent(req.user._id)
+        ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject, includeOptionalSubjects, paper)
         : await TestService.getAvailableTestsForStudent(req.user._id);
       
       // Check submission status for each test

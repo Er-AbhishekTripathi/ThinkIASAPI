@@ -230,7 +230,7 @@ class TestService {
       .exec();
   }
 
-  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false) {
+  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false, paper = '') {
       const now = new Date();
       const ExamReopen = require('../models/ExamReopen');
       const reopens = userId ? await ExamReopen.find({ user: userId, until: { $gte: now } }).select('test') : [];
@@ -239,10 +239,22 @@ class TestService {
         : includeOptionalSubjects
           ? {}
           : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
+      const essayMatch = {
+        $or: [
+          { paper: { $regex: '^essay$', $options: 'i' } },
+          { subject: { $regex: '^essay$', $options: 'i' } }
+        ]
+      };
+      const paperFilter = /^essay$/i.test(String(paper || '').trim())
+        ? essayMatch
+        : paper
+          ? { paper: { $regex: `^${String(paper).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }
+          : { $nor: essayMatch.$or };
       const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',
         ...subjectFilter,
+        ...paperFilter,
         $and: [
           { $or: [{ endTime: { $gt: now } }, { _id: { $in: reopens.map(item => item.test) } }] },
           { $or: [{ seriesId: null }, { seriesId: { $exists: false } }] }

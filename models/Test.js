@@ -21,6 +21,11 @@ const testSchema = new mongoose.Schema({
     trim: true,
     default: ''
   },
+  paper: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   startTime: {
     type: Date,
     required: true,
@@ -68,6 +73,16 @@ const testSchema = new mongoose.Schema({
     default: ''
   },
   introPageHi: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  questionPaperPDF: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  questionPaperPDFHi: {
     type: String,
     trim: true,
     default: ''

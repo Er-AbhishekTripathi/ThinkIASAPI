@@ -163,7 +163,11 @@ test('Google Sheet links convert to CSV export and exam windows honour reopen', 
   ).find(item => item.name === 'Optional Test Series');
   assert.deepEqual(customSeriesMenu.children.map(item => item.name), ['Sociology', 'Anthropology']);
   assert.ok(combo.find(item => item.name === 'Qualifying Papers').children.some(item => item.name === 'Paper B (English)'));
-  assert.ok(combo.some(item => item.name === 'Essay'));
+  const essayMenu = combo.find(item => item.name === 'Essay');
+  assert.ok(essayMenu);
+  const essayMainTest = essayMenu.children.find(child => child.path === '/mains-tests');
+  assert.equal(essayMainTest.queryParams.paper, 'Essay');
+  assert.ok(essayMenu.children.every(child => child.queryParams?.paper === 'Essay'));
   assert.ok(combo.some(item => item.name === 'Live classes'));
   assert.ok(combo.some(item => item.path === '/support-tickets'));
   const { slotDateTime, calendarDay } = require('../utils/istTime');

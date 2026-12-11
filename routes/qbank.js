@@ -98,6 +98,11 @@ router.put('/state', async (req, res, next) => {
         description: String(item.description || ''),
         subject: typeof item.subject === 'string' ? item.subject.trim() : '',
         optionalSubject: typeof item.optionalSubject === 'string' ? item.optionalSubject.trim() : '',
+        paper: (() => {
+          const subject = typeof item.subject === 'string' ? item.subject.trim() : '';
+          const paper = typeof item.paper === 'string' ? item.paper.trim() : '';
+          return /^essay$/i.test(subject) ? 'Essay' : paper;
+        })(),
         startTime: startTime || new Date(),
         endTime: endTime || new Date((startTime || new Date()).getTime() + duration * 60000),
         duration,
@@ -106,6 +111,8 @@ router.put('/state', async (req, res, next) => {
         questionUids: questionIds.map(questionUid).filter(Boolean),
         introPage: String(item.intro || item.introPage || ''),
         introPageHi: String(item.introHi || item.introPageHi || ''),
+        questionPaperPDF: String(item.questionPaperPDF || ''),
+        questionPaperPDFHi: String(item.questionPaperPDFHi || ''),
         isActive: String(item.status || 'live').toLowerCase() === 'live',
         createdBy: admin._id,
         qbankKey,

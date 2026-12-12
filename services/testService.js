@@ -17,7 +17,9 @@ class TestService {
   }
 
   static async isStudentTestVisible(test, userId) {
-    if (!test?.isActive || !Array.isArray(test.questionUids) || test.questionUids.length === 0) return false;
+    const isEssay = /^essay$/i.test(String(test.paper || '')) || /^essay$/i.test(String(test.subject || ''));
+    if (!test?.isActive) return false;
+    if (!isEssay && (!Array.isArray(test.questionUids) || test.questionUids.length === 0)) return false;
     if (test.seriesId) {
       const series = await TestSeries.findById(test.seriesId).select('status isActive').lean();
       if (!series) return false;
@@ -36,11 +38,12 @@ class TestService {
 
   static async filterVisibleStudentTests(tests) {
     const visibility = await this.getQbankTestVisibility();
-    return tests.filter(test =>
-      Array.isArray(test.questionUids) &&
-      test.questionUids.length > 0 &&
-      (!test.qbankKey || visibility.get(String(test.qbankKey)) === true)
-    );
+    return tests.filter(test => {
+      const isEssay = /^essay$/i.test(String(test.paper || '')) || /^essay$/i.test(String(test.subject || ''));
+      const hasQuestions = Array.isArray(test.questionUids) && test.questionUids.length > 0;
+      if (!isEssay && !hasQuestions) return false;
+      return !test.qbankKey || visibility.get(String(test.qbankKey)) === true;
+    });
   }
 
   static async createTest(testData) {
@@ -230,7 +233,7 @@ class TestService {
       .exec();
   }
 
-  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false) {
+  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false, paper = '') {
       const now = new Date();
       const ExamReopen = require('../models/ExamReopen');
       const reopens = userId ? await ExamReopen.find({ user: userId, until: { $gte: now } }).select('test') : [];
@@ -239,10 +242,22 @@ class TestService {
         : includeOptionalSubjects
           ? {}
           : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
+      const essayMatch = {
+        $or: [
+          { paper: { $regex: '^essay$', $options: 'i' } },
+          { subject: { $regex: '^essay$', $options: 'i' } }
+        ]
+      };
+      const paperFilter = /^essay$/i.test(String(paper || '').trim())
+        ? essayMatch
+        : paper
+          ? { paper: { $regex: `^${String(paper).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }
+          : {};
       const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',
         ...subjectFilter,
+        ...paperFilter,
         $and: [
           { $or: [{ endTime: { $gt: now } }, { _id: { $in: reopens.map(item => item.test) } }] },
           { $or: [{ seriesId: null }, { seriesId: { $exists: false } }] }

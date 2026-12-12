@@ -21,8 +21,9 @@ const parseDate = (date, time) => {
 const parseScheduleEnd = (date, startTime, duration, status) => {
   const parsed = parseDate(date);
   if (parsed) {
-    if (typeof date === 'string' && date.includes('T')) return parsed;
-    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
+    const raw = String(date);
+    const hasTime = raw.includes('T') || /\d{1,2}:\d{2}/.test(raw);
+    return hasTime ? parsed : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
   }
   if (status === 'live') return new Date('2099-12-31T23:59:59.999Z');
   if (!startTime) return null;
@@ -39,7 +40,9 @@ router.get('/questions', async (req, res, next) => {
       .filter((question) => !exam || String(question.exam || '').trim().toLowerCase() === exam)
       .map((question) => {
         const englishOptions = Array.isArray(question.options) ? question.options : [];
-        const hindiOptions = Array.isArray(question.hiOptions) ? question.hiOptions : [];
+        const hindiOptions = Array.isArray(question.optionsHi)
+          ? question.optionsHi
+          : (Array.isArray(question.hiOptions) ? question.hiOptions : []);
         return {
           _id: String(question.id),
           uid: String(question.id),
@@ -129,11 +132,14 @@ router.put('/state', async (req, res, next) => {
       const marksPerQuestion = Number(item.marksPerQ ?? item.marksPerQuestion ?? 2) || 0;
       const questionIds = Array.isArray(item.questionIds) ? item.questionIds : [];
 
+      const subject = typeof item.subject === 'string' ? item.subject.trim() : '';
+      const paper = typeof item.paper === 'string' ? item.paper.trim() : '';
       const payload = {
         title: String(item.name || item.title || 'Prelims Test'),
         description: String(item.description || ''),
-        subject: typeof item.subject === 'string' ? item.subject.trim() : '',
+        subject: /^essay$/i.test(subject) || /^essay$/i.test(paper) ? 'Essay' : subject,
         optionalSubject: typeof item.optionalSubject === 'string' ? item.optionalSubject.trim() : '',
+        paper: /^essay$/i.test(subject) || /^essay$/i.test(paper) ? 'Essay' : paper,
         startTime: startTime || new Date(),
         endTime: endTime || new Date((startTime || new Date()).getTime() + duration * 60000),
         duration,
@@ -142,13 +148,14 @@ router.put('/state', async (req, res, next) => {
         questionUids: questionIds.map(questionUid).filter(Boolean),
         introPage: String(item.intro || item.introPage || ''),
         introPageHi: String(item.introHi || item.introPageHi || ''),
+        introFontSize: Number(item.introFontSize || 18) || 18,
+        questionPaperPDF: String(item.questionPaperPDF || ''),
+        questionPaperPDFHi: String(item.questionPaperPDFHi || ''),
         isActive: String(item.status || 'live').toLowerCase() === 'live',
         createdBy: admin._id,
         qbankKey,
         qbankKind,
-        examName: String(item.exam || item.examName || ''),
-        paper: String(item.paper || ''),
-        subject: String(item.subject || item.paper || '')
+        examName: String(item.exam || item.examName || '')
       };
 
       await Test.findOneAndUpdate({ qbankKey }, payload, { upsert: true, new: true, runValidators: true });

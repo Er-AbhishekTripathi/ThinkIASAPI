@@ -71,6 +71,34 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
     questions: []
   });
   assert.equal(studentTest.optionalSubject, 'Geography');
+  assert.equal(studentTest.paper, '');
+
+  const essayResponse = await fetch(`http://127.0.0.1:${server.address().port}/qbank/state`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      questions: [],
+      tests: [{
+        id: 'mains-essay',
+        kind: 'MAINS',
+        title: 'Essay Test',
+        subject: 'Essay',
+        paper: 'GS-I',
+        intro: '<p>Essay instructions</p>',
+        introHi: '<p>निबंध निर्देश</p>',
+        status: 'live',
+        start: '2026-12-28T18:00',
+        end: '2026-12-30T23:00',
+        duration: 180,
+        questionIds: []
+      }]
+    })
+  });
+  assert.equal(essayResponse.status, 200);
+  assert.equal(syncedTest.subject, 'Essay');
+  assert.equal(syncedTest.paper, 'Essay');
+  assert.equal(syncedTest.introPage, '<p>Essay instructions</p>');
+  assert.equal(syncedTest.introPageHi, '<p>निबंध निर्देश</p>');
 });
 
 test('QBank Suite Hindi options are synchronized to test questions', async t => {
@@ -157,14 +185,19 @@ test('Mains test API defaults to tests without an optional subject and supports 
 
   const generalMains = await testService.getAvailableMainsTestsForStudent('student-id');
   const geographyMains = await testService.getAvailableMainsTestsForStudent('student-id', 'Geography');
+  const essayMains = await testService.getAvailableMainsTestsForStudent('student-id', '', false, 'Essay');
 
   assert.equal(filters[0].qbankKind, 'mains');
   assert.equal(filters[0].$or[0].optionalSubject, '');
   assert.equal(filters[0].$or[1].optionalSubject.$exists, false);
   assert.equal(filters[1].optionalSubject, 'Geography');
   assert.equal(filters[1].$or, undefined);
+  assert.equal(filters[0].$nor, undefined);
+  assert.equal(filters[2].$or[0].paper.$regex, '^essay$');
+  assert.equal(filters[2].$or[1].subject.$regex, '^essay$');
   assert.deepEqual(generalMains.map(item => item.title), ['Question-ready test']);
   assert.deepEqual(geographyMains.map(item => item.title), ['Question-ready test']);
+  assert.deepEqual(essayMains.map(item => item.title), ['Question-ready test']);
   assert.equal(await testService.isStudentTestVisible({ isActive: true, questionUids: [] }), false);
   assert.equal(await testService.isStudentTestVisible({ isActive: true, questionUids: ['question-1'] }), true);
   const prelimsTests = await testService.getAvailableTestsForStudent('student-id');

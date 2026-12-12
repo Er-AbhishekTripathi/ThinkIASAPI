@@ -252,7 +252,7 @@ class TestService {
         ? essayMatch
         : paper
           ? { paper: { $regex: `^${String(paper).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }
-          : {};
+          : { $nor: essayMatch.$or };
       const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',

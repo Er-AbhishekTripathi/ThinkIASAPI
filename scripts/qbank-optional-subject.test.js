@@ -192,7 +192,8 @@ test('Mains test API defaults to tests without an optional subject and supports 
   assert.equal(filters[0].$or[1].optionalSubject.$exists, false);
   assert.equal(filters[1].optionalSubject, 'Geography');
   assert.equal(filters[1].$or, undefined);
-  assert.equal(filters[0].$nor, undefined);
+  assert.equal(filters[0].$nor[0].paper.$regex, '^essay$');
+  assert.equal(filters[0].$nor[1].subject.$regex, '^essay$');
   assert.equal(filters[2].$or[0].paper.$regex, '^essay$');
   assert.equal(filters[2].$or[1].subject.$regex, '^essay$');
   assert.deepEqual(generalMains.map(item => item.title), ['Question-ready test']);

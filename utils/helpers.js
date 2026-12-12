@@ -136,10 +136,6 @@ const getMenuItems = (user, configuredOptionalSubjects = []) => {
             path: '',
             icon: 'quiz',
             children: [
-              { name: 'Tag Management', path: '/tag-master', icon: 'local_offer' },
-
-              { name: 'Question Bank', path: '/questions-master', icon: 'quiz' },
-
               { name: 'Manage Tests', path: '/manage-tests', icon: 'settings' },
 
               { name: 'Results & Analytics', path: '/admin-results', icon: 'analytics' },
@@ -154,10 +150,6 @@ const getMenuItems = (user, configuredOptionalSubjects = []) => {
             path: '',
             icon: 'edit_note',
             children: [
-              { name: 'Mains Tag Management', path: '/mains-tag-master', icon: 'local_offer' },
-
-              { name: 'Mains Question Bank', path: '/mains-questions-master', icon: 'edit_note' },
-
               { name: 'Mains Test Series', path: '/mains-test-series', icon: 'description' },
 
               { name: 'Answer Writing', path: '/answer-writing', icon: 'fact_check' },

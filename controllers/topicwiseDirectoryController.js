@@ -1,4 +1,97 @@
 const TopicwiseDirectory = require('../models/TopicwiseDirectory');
+const TopicwiseCategory = require('../models/TopicwiseCategory');
+
+const getCategoryKey = name => name
+  .normalize('NFKD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '') || `topicwise-${Date.now()}`;
+
+const getCategories = async (req, res) => {
+  try {
+    const categories = await TopicwiseCategory.find({ createdBy: req.user._id })
+      .select('key name nameHi group createdAt')
+      .sort({ group: 1, name: 1 })
+      .lean();
+    res.json({ success: true, categories });
+  } catch (error) {
+    console.error('Get topicwise categories error:', error);
+    res.status(500).json({ message: 'Failed to load topicwise sections' });
+  }
+};
+
+const getPublicCategories = async (req, res) => {
+  try {
+    const categories = await TopicwiseCategory.find()
+      .select('key name nameHi group')
+      .sort({ group: 1, name: 1 })
+      .lean();
+    res.json({ success: true, categories });
+  } catch (error) {
+    console.error('Get public topicwise categories error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load topicwise sections' });
+  }
+};
+
+const createCategory = async (req, res) => {
+  try {
+    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+    const nameHi = typeof req.body.nameHi === 'string' ? req.body.nameHi.trim() : '';
+    const group = req.body.group;
+    if (!name || name.length > 80) {
+      return res.status(400).json({ message: 'Section name must be between 1 and 80 characters' });
+    }
+    if (nameHi.length > 80) {
+      return res.status(400).json({ message: 'Hindi section name must be 80 characters or less' });
+    }
+    if (!['prelims', 'mains'].includes(group)) {
+      return res.status(400).json({ message: 'Select Prelims or Mains for this section' });
+    }
+
+    const category = await TopicwiseCategory.create({
+      key: getCategoryKey(name),
+      name,
+      nameHi,
+      group,
+      createdBy: req.user._id
+    });
+    res.status(201).json({ success: true, category });
+  } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(409).json({ message: 'A section with this name already exists' });
+    }
+    console.error('Create topicwise category error:', error);
+    res.status(500).json({ message: 'Failed to create topicwise section' });
+  }
+};
+
+const deleteCategory = async (req, res) => {
+  try {
+    const category = await TopicwiseCategory.findOne({
+      _id: req.params.id,
+      createdBy: req.user._id
+    });
+    if (!category) {
+      return res.status(404).json({ message: 'Topicwise section not found' });
+    }
+
+    const result = await TopicwiseDirectory.deleteMany({
+      category: category.key,
+      createdBy: req.user._id
+    });
+    await category.deleteOne();
+
+    res.json({
+      success: true,
+      message: 'Topicwise section and its contents deleted permanently',
+      deletedItemCount: result.deletedCount || 0
+    });
+  } catch (error) {
+    console.error('Delete topicwise category error:', error);
+    res.status(500).json({ message: 'Failed to delete topicwise section' });
+  }
+};
 
 // Create folder for a specific category
 const createFolder = async (req, res) => {
@@ -12,13 +105,7 @@ const createFolder = async (req, res) => {
       });
     }
 
-    const validCategories = [
-      'prelims-paper-1', 'prelims-paper-2',
-      'gs1-analysis', 'gs2-analysis', 'gs3-analysis',
-      'gs4-analysis', 'essay-analysis', 'optional-subjects', 'qualifying-paper'
-    ];
-    
-    if (!validCategories.includes(category)) {
+    if (!await TopicwiseCategory.exists({ key: category, createdBy: userId })) {
       return res.status(400).json({ 
         message: 'Invalid category' 
       });
@@ -103,13 +190,7 @@ const createFile = async (req, res) => {
       });
     }
 
-    const validCategories = [
-      'prelims-paper-1', 'prelims-paper-2',
-      'gs1-analysis', 'gs2-analysis', 'gs3-analysis',
-      'gs4-analysis', 'essay-analysis', 'optional-subjects', 'qualifying-paper'
-    ];
-    
-    if (!validCategories.includes(category)) {
+    if (!await TopicwiseCategory.exists({ key: category, createdBy: userId })) {
       return res.status(400).json({ 
         message: 'Invalid category' 
       });
@@ -213,13 +294,7 @@ const getDirectoryTree = async (req, res) => {
     const { category } = req.params;
     const { parentId } = req.query;
 
-    const validCategories = [
-      'prelims-paper-1', 'prelims-paper-2',
-      'gs1-analysis', 'gs2-analysis', 'gs3-analysis',
-      'gs4-analysis', 'essay-analysis', 'optional-subjects', 'qualifying-paper'
-    ];
-    
-    if (!validCategories.includes(category)) {
+    if (!await TopicwiseCategory.exists({ key: category, createdBy: userId })) {
       return res.status(400).json({ 
         message: 'Invalid category' 
       });
@@ -434,13 +509,7 @@ const getPublicDirectoryTree = async (req, res) => {
     const { category } = req.params;
     const { parentId } = req.query;
 
-    const validCategories = [
-      'prelims-paper-1', 'prelims-paper-2',
-      'gs1-analysis', 'gs2-analysis', 'gs3-analysis',
-      'gs4-analysis', 'essay-analysis', 'optional-subjects', 'qualifying-paper'
-    ];
-    
-    if (!validCategories.includes(category)) {
+    if (!await TopicwiseCategory.exists({ key: category })) {
       return res.status(400).json({ 
         success: false,
         message: 'Invalid category' 
@@ -469,6 +538,10 @@ const getPublicDirectoryTree = async (req, res) => {
 };
 
 module.exports = {
+  getCategories,
+  getPublicCategories,
+  createCategory,
+  deleteCategory,
   createFolder,
   createFile,
   getDirectoryTree,

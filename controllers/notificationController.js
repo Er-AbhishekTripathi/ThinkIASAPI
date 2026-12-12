@@ -25,6 +25,14 @@ exports.markRead = async (req, res) => {
   res.json({ success: true });
 };
 
+exports.markAllRead = async (req, res) => {
+  const filter = req.user.role === 'admin'
+    ? {}
+    : { audience: { $in: visibleAudiences(req.user.type) } };
+  const result = await Notification.updateMany(filter, { $addToSet: { readBy: req.user._id } });
+  res.json({ success: true, updated: result.modifiedCount || 0 });
+};
+
 exports.registerToken = async (req, res) => {
   try {
     const { token, platform = 'web', language = 'en' } = req.body;

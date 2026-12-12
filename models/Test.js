@@ -11,6 +11,11 @@ const testSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  subject: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   optionalSubject: {
     type: String,
     trim: true,

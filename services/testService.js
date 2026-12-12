@@ -1,8 +1,48 @@
 const Test = require('../models/Test');
 const Result = require('../models/Result');
 const Question = require('../models/Question');
+const QbankState = require('../models/QbankState');
+const TestSeries = require('../models/TestSeries');
 
 class TestService {
+  static async getQbankTestVisibility() {
+    const savedState = await QbankState.findOne().sort({ updatedAt: -1 }).select('state.tests').lean();
+    const tests = savedState?.state?.tests;
+    if (!Array.isArray(tests)) return new Map();
+
+    return new Map(tests.map(test => {
+      const key = String(test._id || test.id || test.key || '');
+      return [key, String(test.status || 'live').toLowerCase() === 'live'];
+    }).filter(([key]) => key));
+  }
+
+  static async isStudentTestVisible(test, userId) {
+    if (!test?.isActive || !Array.isArray(test.questionUids) || test.questionUids.length === 0) return false;
+    if (test.seriesId) {
+      const series = await TestSeries.findById(test.seriesId).select('status isActive').lean();
+      if (!series) return false;
+      if (!series.isActive || series.status !== 'live') {
+        if (!userId) return false;
+        const ExamReopen = require('../models/ExamReopen');
+        const reopen = await ExamReopen.exists({ test: test._id, user: userId, until: { $gte: new Date() } });
+        if (!reopen) return false;
+      }
+    }
+    if (!test.qbankKey) return true;
+
+    const visibility = await this.getQbankTestVisibility();
+    return visibility.get(String(test.qbankKey)) === true;
+  }
+
+  static async filterVisibleStudentTests(tests) {
+    const visibility = await this.getQbankTestVisibility();
+    return tests.filter(test =>
+      Array.isArray(test.questionUids) &&
+      test.questionUids.length > 0 &&
+      (!test.qbankKey || visibility.get(String(test.qbankKey)) === true)
+    );
+  }
+
   static async createTest(testData) {
   // Validate endTime is after startTime
   if (testData.startTime && testData.endTime) {
@@ -74,7 +114,8 @@ class TestService {
     .sort({ startTime: 1 })
     .exec();
 
-  return tests.filter(test => new Date(test.endTime) > now || reopenIds.has(String(test._id)));
+  const visibleTests = await this.filterVisibleStudentTests(tests);
+  return visibleTests.filter(test => new Date(test.endTime) > now || reopenIds.has(String(test._id)));
 }
 
   static async getTestWithValidation(testId, userId, userRole) {
@@ -189,7 +230,7 @@ class TestService {
       .exec();
   }
 
-  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false, paper = '') {
+  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false) {
       const now = new Date();
       const ExamReopen = require('../models/ExamReopen');
       const reopens = userId ? await ExamReopen.find({ user: userId, until: { $gte: now } }).select('test') : [];
@@ -198,22 +239,10 @@ class TestService {
         : includeOptionalSubjects
           ? {}
           : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
-      const essayMatch = {
-        $or: [
-          { paper: { $regex: '^essay$', $options: 'i' } },
-          { subject: { $regex: '^essay$', $options: 'i' } }
-        ]
-      };
-      const paperFilter = /^essay$/i.test(String(paper || '').trim())
-        ? essayMatch
-        : paper
-          ? { paper: { $regex: `^${String(paper).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }
-          : { $nor: essayMatch.$or };
-      return Test.find({
+      const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',
         ...subjectFilter,
-        ...paperFilter,
         $and: [
           { $or: [{ endTime: { $gt: now } }, { _id: { $in: reopens.map(item => item.test) } }] },
           { $or: [{ seriesId: null }, { seriesId: { $exists: false } }] }
@@ -226,6 +255,7 @@ class TestService {
         })
         .sort({ startTime: 1 })
         .exec();
+      return this.filterVisibleStudentTests(tests);
   }
 }
 

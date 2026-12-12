@@ -9,11 +9,13 @@ const User = require('../models/User');
 const mongoose = require('mongoose');
 const { auth, adminAuth } = require('../middleware/auth');
 const { publishSystemNotification } = require('../services/firebaseNotificationService');
+const { closeExpiredTestSeries } = require('../services/testSeriesLifecycle');
 const { examWindow } = require('../utils/examAccess');
 const { slotDateTime, calendarDay, fromIst } = require('../utils/istTime');
-const allowed = ['intro', 'introHi', 'name', 'nameHi', 'description', 'descriptionHi', 'startDate', 'endDate', 'testDates', 'isActive', 'status'];
+const allowed = ['intro', 'introHi', 'name', 'nameHi', 'description', 'descriptionHi', 'subject', 'optionalSubject', 'startDate', 'endDate', 'testDates', 'isActive', 'status'];
 const payload = body => Object.fromEntries(allowed.filter(key => body[key] !== undefined).map(key => [key, body[key]]));
 const slotTime = item => slotDateTime(item);
+const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const serialize = (item, papers = []) => {
   const data = item.toObject();
   const bySlot = new Map(papers.map(paper => [String(paper.slotId), paper]));
@@ -68,7 +70,10 @@ module.exports = kind => {
   const handle = fn => async (req, res) => { try { await fn(req, res); } catch (error) { res.status(400).json({ success: false, message: error.message }); } };
   const notify = (item, user) => {
     if (!item.isActive) return;
-    publishSystemNotification({ title: String(item.name || '').slice(0,120), titleHindi: String(item.nameHi || item.name || '').slice(0,120), body: String(item.description || '').slice(0,500), bodyHindi: String(item.descriptionHi || item.description || '').slice(0,500), type: 'test_series', audience: kind, link: kind === 'pre' ? '/prelims-test-series' : '/mains-test-series', createdBy: user._id }).catch(error => console.error('Series notification:', error.message));
+    const link = kind === 'pre' ? '/prelims-test-series' : item.optionalSubject
+      ? `/mains-test-series?optionalSubject=${encodeURIComponent(item.optionalSubject)}`
+      : '/mains-test-series';
+    publishSystemNotification({ title: String(item.name || '').slice(0,120), titleHindi: String(item.nameHi || item.name || '').slice(0,120), body: String(item.description || '').slice(0,500), bodyHindi: String(item.descriptionHi || item.description || '').slice(0,500), type: 'test_series', audience: kind, link, createdBy: user._id }).catch(error => console.error('Series notification:', error.message));
   };
   const withPapers = async items => {
     for (const item of items) await ensurePapers(item);
@@ -84,23 +89,42 @@ module.exports = kind => {
   router.use(auth);
   router.get('/student/:filter', handle(async (req, res) => {
     if (req.user.role !== 'admin' && ![kind, 'combo'].includes(req.user.type)) return res.status(403).json({ success: false, message: 'This test series requires the corresponding plan.' });
-    const filter = { kind, isActive: true };
+    await closeExpiredTestSeries(kind);
     const now = new Date();
+    const reopens = req.user.role === 'student'
+      ? await ExamReopen.find({ user: req.user._id, until: { $gte: now } }).select('test').lean()
+      : [];
+    const reopenedSeriesIds = reopens.length
+      ? await Test.distinct('seriesId', { _id: { $in: reopens.map(item => item.test) }, seriesId: { $ne: null } })
+      : [];
+    const filter = {
+      kind,
+      $or: [
+        { status: 'live', isActive: true },
+        ...(reopenedSeriesIds.length ? [{ _id: { $in: reopenedSeriesIds } }] : [])
+      ]
+    };
+    const optionalSubject = typeof req.query.optionalSubject === 'string' ? req.query.optionalSubject.trim() : '';
+    if (kind === 'mains') {
+      if (optionalSubject) {
+        filter.optionalSubject = { $regex: `^${escapeRegex(optionalSubject)}$`, $options: 'i' };
+      } else if (req.query.includeOptionalSubjects !== 'true') {
+        filter.optionalSubject = { $in: ['', null] };
+      }
+    }
     if (req.params.filter === 'available') { filter.startDate = { $lte: now }; filter.endDate = { $gte: fromIst(calendarDay(now), '00:00') }; }
     if (req.params.filter === 'upcoming') filter.startDate = { $gt: now };
     const data = await TestSeries.find(filter).sort({ startDate: 1 });
     const serialized = await withPapers(data);
+    const readySeries = serialized;
     const results = req.user.role === 'student'
-      ? await Result.find({ student: req.user._id, test: { $in: serialized.flatMap(item => item.testDates.map(slot => slot.exam?._id).filter(Boolean)) } }).select('test score totalMarks percentage submittedAt').lean()
+      ? await Result.find({ student: req.user._id, test: { $in: readySeries.flatMap(item => item.testDates.map(slot => slot.exam?._id).filter(Boolean)) } }).select('test score totalMarks percentage submittedAt').lean()
       : [];
     const resultByTest = new Map(results.map(result => [String(result.test), result]));
-    const reopens = req.user.role === 'student'
-      ? await ExamReopen.find({ user: req.user._id, until: { $gte: new Date() } }).lean()
-      : [];
     const reopenByTest = new Map(reopens.map(item => [String(item.test), item]));
     res.json({
       success: true,
-      data: serialized.map(item => ({
+      data: readySeries.map(item => ({
         ...item,
         testDates: item.testDates.map(slot => {
           const exam = slot.exam;
@@ -115,12 +139,17 @@ module.exports = kind => {
     if (req.user.role !== 'admin' && ![kind, 'combo'].includes(req.user.type)) {
       return res.status(403).json({ success: false, message: 'This test series requires the corresponding plan.' });
     }
-    const item = await TestSeries.findOne({ _id: req.params.id, kind, isActive: true });
+    const filter = { _id: req.params.id, kind, isActive: true };
+    if (req.user.role !== 'admin') filter.status = 'live';
+    const item = await TestSeries.findOne(filter);
     if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' });
     const slot = item.testDates.id(req.params.slotId);
     if (!slot) return res.status(404).json({ success: false, message: 'Test date not found.' });
     const exam = await Test.findOne({ seriesId: item._id, slotId: slot._id }).select('questionUids').lean();
     if (!exam) return res.status(404).json({ success: false, message: 'Test not found for this date.' });
+    if (req.user.role !== 'admin' && (!Array.isArray(exam.questionUids) || exam.questionUids.length === 0)) {
+      return res.status(404).json({ success: false, message: 'This test is not available yet.' });
+    }
 
     const questionUids = exam.questionUids || [];
     const questions = kind === 'mains'
@@ -140,6 +169,7 @@ module.exports = kind => {
   }));
   router.use(adminAuth);
   router.get('/admin', handle(async (req, res) => {
+    await closeExpiredTestSeries(kind);
     const page = Math.max(1, Number(req.query.page) || 1), limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
     const filter = { kind };
     if (req.query.isActive !== undefined) filter.isActive = req.query.isActive === 'true';
@@ -147,11 +177,37 @@ module.exports = kind => {
     const [items, totalItems] = await Promise.all([TestSeries.find(filter).sort({ createdAt: -1 }).skip((page-1)*limit).limit(limit), TestSeries.countDocuments(filter)]);
     res.json({ success: true, data: await withPapers(items), pagination: { currentPage: page, totalPages: Math.ceil(totalItems/limit), totalItems, itemsPerPage: limit } });
   }));
-  router.post('/', handle(async (req, res) => { const item = await TestSeries.create({ ...payload(req.body), kind, createdBy: req.user._id }); notify(item, req.user); res.status(201).json({ success: true, data: (await withPapers([item]))[0] }); }));
+  router.post('/', handle(async (req, res) => {
+    const changes = payload(req.body);
+    if (changes.status) changes.isActive = changes.status === 'live';
+    const item = await TestSeries.create({ ...changes, kind, createdBy: req.user._id });
+    notify(item, req.user);
+    res.status(201).json({ success: true, data: (await withPapers([item]))[0] });
+  }));
   router.get('/:id', handle(async (req, res) => { const item = await TestSeries.findOne({ _id: req.params.id, kind }); if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' }); res.json({ success: true, data: (await withPapers([item]))[0] }); }));
-  router.put('/:id', handle(async (req, res) => { const item = await TestSeries.findOne({ _id: req.params.id, kind }); if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' }); const changes = payload(req.body); if (changes.status) changes.isActive = changes.status !== 'draft'; Object.assign(item, changes); await item.save(); notify(item, req.user); res.json({ success: true, data: (await withPapers([item]))[0] }); }));
+  router.put('/:id', handle(async (req, res) => {
+    const item = await TestSeries.findOne({ _id: req.params.id, kind });
+    if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' });
+    const changes = payload(req.body);
+    if (changes.status) changes.isActive = changes.status === 'live';
+    Object.assign(item, changes);
+    await item.save();
+    notify(item, req.user);
+    res.json({ success: true, data: (await withPapers([item]))[0] });
+  }));
   router.patch('/:id/toggle-status', handle(async (req, res) => { const item = await TestSeries.findOne({ _id: req.params.id, kind }); if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' }); item.status = item.status === 'live' ? 'draft' : 'live'; item.isActive = item.status === 'live'; await item.save(); notify(item, req.user); res.json({ success: true, data: serialize(item) }); }));
-  router.delete('/:id', handle(async (req, res) => { const item = await TestSeries.findOneAndDelete({ _id: req.params.id, kind }); if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' }); await Test.deleteMany({ seriesId: item._id }); res.json({ success: true }); }));
+  router.delete('/:id', handle(async (req, res) => {
+    await closeExpiredTestSeries(kind);
+    const item = await TestSeries.findOne({ _id: req.params.id, kind });
+    if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' });
+    const today = fromIst(calendarDay(new Date()), '00:00');
+    if (item.status === 'completed' || ((!item.status || item.status === 'live') && item.endDate < today)) {
+      return res.status(409).json({ success: false, message: 'Completed test series cannot be deleted.' });
+    }
+    await TestSeries.deleteOne({ _id: item._id });
+    await Test.deleteMany({ seriesId: item._id });
+    res.json({ success: true });
+  }));
   router.post('/:id/slots/:slotId/exam', handle(async (req, res) => {
     const item = await TestSeries.findOne({ _id: req.params.id, kind });
     if (!item) return res.status(404).json({ success: false, message: 'Test series not found.' });

@@ -147,9 +147,9 @@ class ResultService {
       populate: {
         path: 'questions',
         select: 'uid question description options correctAnswer tags',
-        populate: {  // This was missing a comma before it
+        populate: {
           path: 'tags',
-          select: 'tag'
+          select: 'tag types category subCategory topic'
         }
       }
     })

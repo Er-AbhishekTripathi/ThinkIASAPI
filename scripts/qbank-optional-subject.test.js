@@ -48,7 +48,6 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
         title: 'Geography Main Test',
         subject: 'Geography',
         optionalSubject: '  Geography  ',
-        paper: ' GS-I ',
         status: 'live',
         start: '2026-12-28T18:00',
         end: '2026-12-30T23:00',
@@ -62,8 +61,6 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
   assert.equal(syncedTest.qbankKind, 'mains');
   assert.equal(syncedTest.subject, 'Geography');
   assert.equal(syncedTest.optionalSubject, 'Geography');
-  assert.equal(syncedTest.paper, 'GS-I');
-  assert.ok(TestModel.schema.path('paper'));
   assert.equal(+syncedTest.endTime, +new Date('2026-12-30T23:00'));
   assert.ok(TestModel.schema.path('subject'));
   assert.ok(TestModel.schema.path('optionalSubject'));
@@ -74,30 +71,6 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
     questions: []
   });
   assert.equal(studentTest.optionalSubject, 'Geography');
-  assert.equal(studentTest.paper, 'GS-I');
-
-  const essayResponse = await fetch(`http://127.0.0.1:${server.address().port}/qbank/state`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      questions: [],
-      tests: [{
-        id: 'mains-essay',
-        kind: 'MAINS',
-        title: 'Essay Test',
-        subject: 'Essay',
-        paper: 'GS-I',
-        status: 'live',
-        start: '2026-12-28T18:00',
-        end: '2026-12-30T23:00',
-        duration: 180,
-        questionIds: []
-      }]
-    })
-  });
-  assert.equal(essayResponse.status, 200);
-  assert.equal(syncedTest.subject, 'Essay');
-  assert.equal(syncedTest.paper, 'Essay');
 });
 
 test('QBank Suite Hindi options are synchronized to test questions', async t => {
@@ -184,32 +157,24 @@ test('Mains test API defaults to tests without an optional subject and supports 
 
   const generalMains = await testService.getAvailableMainsTestsForStudent('student-id');
   const geographyMains = await testService.getAvailableMainsTestsForStudent('student-id', 'Geography');
-  const essayMains = await testService.getAvailableMainsTestsForStudent('student-id', '', false, 'Essay');
 
   assert.equal(filters[0].qbankKind, 'mains');
   assert.equal(filters[0].$or[0].optionalSubject, '');
   assert.equal(filters[0].$or[1].optionalSubject.$exists, false);
   assert.equal(filters[1].optionalSubject, 'Geography');
   assert.equal(filters[1].$or, undefined);
-  assert.equal(filters[0].$nor[0].paper.$regex, '^essay$');
-  assert.equal(filters[0].$nor[1].subject.$regex, '^essay$');
-  assert.equal(filters[2].$or[0].paper.$regex, '^essay$');
-  assert.equal(filters[2].$or[1].subject.$regex, '^essay$');
   assert.deepEqual(generalMains.map(item => item.title), ['Question-ready test']);
   assert.deepEqual(geographyMains.map(item => item.title), ['Question-ready test']);
-  assert.deepEqual(essayMains.map(item => item.title), ['Question-ready test']);
   assert.equal(await testService.isStudentTestVisible({ isActive: true, questionUids: [] }), false);
   assert.equal(await testService.isStudentTestVisible({ isActive: true, questionUids: ['question-1'] }), true);
   const prelimsTests = await testService.getAvailableTestsForStudent('student-id');
   assert.deepEqual(prelimsTests.map(item => item.title), ['Question-ready test']);
 
   let requestedSubject;
-  let requestedPaperValue;
   const controller = loadModule('controllers/testController.js', {
     '../services/testService': {
-      getAvailableMainsTestsForStudent: async (_userId, subject, _includeOptional, requestedPaper) => {
+      getAvailableMainsTestsForStudent: async (_userId, subject) => {
         requestedSubject = subject;
-        requestedPaperValue = requestedPaper;
         return [];
       },
       getAvailableTestsForStudent: async () => []
@@ -230,12 +195,4 @@ test('Mains test API defaults to tests without an optional subject and supports 
     { json: () => {} }
   );
   assert.equal(requestedSubject, 'Geography');
-  await controller.getTests(
-    {
-      user: { role: 'student', type: 'mains', _id: 'student-id' },
-      query: { kind: 'mains', paper: ' Essay ' }
-    },
-    { json: () => {} }
-  );
-  assert.equal(requestedPaperValue, 'Essay');
 });

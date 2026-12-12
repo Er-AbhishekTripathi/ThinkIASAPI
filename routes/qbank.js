@@ -20,7 +20,10 @@ const parseDate = (date, time) => {
 
 const parseScheduleEnd = (date, startTime, duration, status) => {
   const parsed = parseDate(date);
-  if (parsed) return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
+  if (parsed) {
+    if (typeof date === 'string' && date.includes('T')) return parsed;
+    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
+  }
   if (status === 'live') return new Date('2099-12-31T23:59:59.999Z');
   if (!startTime) return null;
   return new Date(startTime.getTime() + duration * 60000);
@@ -85,9 +88,13 @@ router.put('/state', async (req, res, next) => {
       const englishOptions = Array.isArray(question.options)
         ? question.options.map((option) => typeof option === 'string' ? option : String(option?.en || option?.english || option || ''))
         : [];
-      const hindiOptions = Array.isArray(question.hiOptions)
-        ? question.hiOptions.map((option) => typeof option === 'string' ? option : String(option?.hi || option?.hindi || option || ''))
-        : [];
+      const storedHindiOptions = Array.isArray(question.optionsHi)
+        ? question.optionsHi
+        : Array.isArray(question.hiOptions)
+          ? question.hiOptions
+          : [];
+      const hindiOptions = storedHindiOptions
+        .map((option) => typeof option === 'string' ? option : String(option?.hi || option?.hindi || option || ''));
       const options = [0, 1, 2, 3].map((index) => ({
         english: englishOptions[index] || `Option ${index + 1}`,
         hindi: hindiOptions[index] || ''
@@ -127,11 +134,6 @@ router.put('/state', async (req, res, next) => {
         description: String(item.description || ''),
         subject: typeof item.subject === 'string' ? item.subject.trim() : '',
         optionalSubject: typeof item.optionalSubject === 'string' ? item.optionalSubject.trim() : '',
-        paper: (() => {
-          const subject = typeof item.subject === 'string' ? item.subject.trim() : '';
-          const paper = typeof item.paper === 'string' ? item.paper.trim() : '';
-          return /^essay$/i.test(subject) ? 'Essay' : paper;
-        })(),
         startTime: startTime || new Date(),
         endTime: endTime || new Date((startTime || new Date()).getTime() + duration * 60000),
         duration,
@@ -140,8 +142,6 @@ router.put('/state', async (req, res, next) => {
         questionUids: questionIds.map(questionUid).filter(Boolean),
         introPage: String(item.intro || item.introPage || ''),
         introPageHi: String(item.introHi || item.introPageHi || ''),
-        questionPaperPDF: String(item.questionPaperPDF || ''),
-        questionPaperPDFHi: String(item.questionPaperPDFHi || ''),
         isActive: String(item.status || 'live').toLowerCase() === 'live',
         createdBy: admin._id,
         qbankKey,

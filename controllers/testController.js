@@ -5,6 +5,7 @@ const { handleError } = require('../middleware/errorHandler');
 const messages = require('../utils/messages');
 const { examWindow, activeReopen } = require('../utils/examAccess');
 const { canAccessPlan } = require('../utils/planAccess');
+const ProctorSession = require('../models/ProctorSession');
 
 const getTests = async (req, res) => {
   try {
@@ -21,12 +22,9 @@ const getTests = async (req, res) => {
       const optionalSubject = typeof req.query.optionalSubject === 'string'
         ? req.query.optionalSubject.trim()
         : '';
-      const paper = typeof req.query.paper === 'string'
-        ? req.query.paper.trim()
-        : '';
       const includeOptionalSubjects = req.query.includeOptionalSubjects === 'true';
       tests = kind === 'mains'
-        ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject, includeOptionalSubjects, paper)
+        ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject, includeOptionalSubjects)
         : await TestService.getAvailableTestsForStudent(req.user._id);
       
       // Check submission status for each test
@@ -69,6 +67,9 @@ const getTestById = async (req, res) => {
       }
       const test = await TestService.getTestById(req.params.id, { populateQuestions: true });
       if (!test) return res.status(404).json({ message: messages.en.testNotFound });
+      if (!await TestService.isStudentTestVisible(test, req.user._id)) {
+        return res.status(404).json({ message: messages.en.testNotFound });
+      }
       const existingResult = await ResultService.getStudentTestResult(req.params.id, req.user._id);
       const reopen = await activeReopen(req.params.id, req.user._id);
       const window = examWindow(test, reopen);
@@ -89,7 +90,14 @@ const getTestById = async (req, res) => {
         totalMarks: test.totalMarks,
         submitted: false,
         reopened: window.reopened,
-        questions: (test.questions || []).map(q => ({ uid: q.uid, question: q.question, options: q.options }))
+        questions: (test.questions || []).map(q => ({
+          uid: q.uid,
+          question: q.question,
+          options: (q.options || []).map(option => ({
+            english: option.english || '',
+            hindi: option.hindi || ''
+          }))
+        }))
       });
     }
     const test = await TestService.getTestWithValidation(req.params.id, req.user._id, req.user.role);
@@ -104,6 +112,10 @@ const submitTest = async (req, res) => {
     if (!canAccessPlan(req.user.type, 'pre')) {
       return res.status(403).json({ success: false, message: 'An active Prelims plan is required.' });
     }
+    const test = await TestService.getTestById(req.params.id);
+    if (!await TestService.isStudentTestVisible(test, req.user._id)) {
+      return res.status(404).json({ message: messages.en.testNotFound });
+    }
     const { answers, timeTaken } = req.body;
     
     if (!Array.isArray(answers)) {
@@ -116,6 +128,15 @@ const submitTest = async (req, res) => {
       answers,
       timeTaken
     );
+
+    try {
+      await ProctorSession.updateOne(
+        { student: req.user._id, test: req.params.id, status: { $ne: 'completed' } },
+        { $set: { status: 'completed', completedAt: new Date() }, $unset: { liveSignal: 1 } }
+      );
+    } catch (error) {
+      console.error('Unable to complete proctoring session after test submission:', error);
+    }
 
     res.json({
       message: messages.en.submissionSuccess,
@@ -139,6 +160,9 @@ const checkTestAvailability = async (req, res) => {
   try {
     const test = await TestService.getTestById(req.params.id);
     if (!test) {
+      return res.status(404).json({ message: messages.en.testNotFound });
+    }
+    if (req.user.role === 'student' && !await TestService.isStudentTestVisible(test, req.user._id)) {
       return res.status(404).json({ message: messages.en.testNotFound });
     }
 

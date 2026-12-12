@@ -43,13 +43,12 @@ const getStudentTestResult = async (req, res) => {
             question: question ? question.question : { english: 'Question not found', hindi: '' },
             description: question ? (question.description || { english: '', hindi: '' }) : { english: '', hindi: '' },
             options: question ? question.options : [],
-            tags: question && question.tags ? question.tags.map(tag => ({
-              _id: tag._id,
-              // category: tag.category,
-              // subCategory: tag.subCategory,
-              // topic: tag.topic,
-              tag: tag.tag
-            })) : [], // Include full tag details
+            tags: question && Array.isArray(question.tags)
+              ? question.tags.filter(Boolean).map(tag => ({
+                  _id: tag._id,
+                  tag: tag.tag || [tag.types, tag.category, tag.subCategory, tag.topic].filter(Boolean).join('/')
+                })).filter(tag => tag.tag)
+              : [],
             studentAnswer: answer.selectedOption,
             correctAnswer: answer.correctAnswer,
             isCorrect: answer.isCorrect

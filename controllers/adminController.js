@@ -2,6 +2,7 @@ const { publishSystemNotification } = require('../services/firebaseNotificationS
 const TestService = require('../services/testService');
 const ResultService = require('../services/resultService');
 const AnalyticsService = require('../services/analyticsService');
+const Result = require('../models/Result');
 const User = require('../models/User');
 const { handleError } = require('../middleware/errorHandler');
 const messages = require('../utils/messages');

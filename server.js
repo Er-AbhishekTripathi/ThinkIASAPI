@@ -131,6 +131,7 @@ app.use('/api/demoResults', require('./routes/demoResults'));
 app.use('/api/quizzes', require('./routes/quiz'));
 // Add this with your other route declarations
 app.use('/api/program-faqs', require('./routes/programFaqs'));
+app.use('/api/student-menus', require('./routes/studentMenus'));
 app.use('/api/programs', require('./routes/programs'));
 
 // Add this with your other routes

@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
-const { JWT, USER_TYPES } = require('../config/constants');
+const { JWT } = require('../config/constants');
+const { DEFAULT_STUDENT_MENUS } = require('./studentMenuCatalog');
+const { buildStudentNav } = require('./studentMenuTree');
 
 const generateToken = (userId) => {
   return jwt.sign({ userId }, JWT.SECRET, { expiresIn: JWT.EXPIRES_IN });
@@ -15,119 +17,6 @@ const getMenuItems = (user, configuredOptionalSubjects = []) => {
   ];
 
   const role = user.role;
-  const type = user.type;
-  const prelimsExamMenu = {
-    name: 'Prelims Examination',
-    path: '',
-    icon: 'quiz',
-    children: [
-      { name: 'Tests (GS and CSAT)', path: '/prelims-tests', icon: 'quiz' },
-      { name: 'Results', path: '/prelims-results', icon: 'assignment' },
-      { name: 'Resources / Study Notes', path: '/pre-materials', icon: 'library_books' },
-      { name: 'Mentorship Sessions', path: '/pre-session', icon: 'groups' }
-    ]
-  };
-  const mainsExamMenu = {
-    name: 'Mains Examination',
-    path: '',
-    icon: 'edit_note',
-    children: [
-      { name: 'Mains Test', path: '/mains-tests', icon: 'quiz' },
-      { name: 'Daily Answer Writing', path: '/student-answer-writing', icon: 'description' },
-      { name: 'Daily Answer Evaluation', path: '/mains-results', icon: 'assignment' },
-      { name: 'Study Materials', path: '/mains-materials', icon: 'library_books' },
-      { name: 'Mentorship Sessions', path: '/mains-session', icon: 'groups' },
-      { name: 'Live Test', path: '/live-test', icon: 'description' }
-    ]
-  };
-  const mainsTrackChildren = mainsExamMenu.children;
-  const prelimsSeriesGroup = {
-    name: 'Prelims Test Series',
-    path: '',
-    icon: 'quiz',
-    children: [
-      { name: 'Tests (GS and CSAT)', path: '/prelims-test-series', icon: 'event_note' },
-      { name: 'Results', path: '/prelims-results', icon: 'assignment' },
-      { name: 'Resources / Study Notes', path: '/pre-materials', icon: 'library_books' },
-      { name: 'Mentorship Sessions', path: '/pre-session', icon: 'groups' }
-    ]
-  };
-  const mainsSeriesGroup = {
-    name: 'Mains Test Series',
-    path: '',
-    icon: 'edit_note',
-    children: [
-      { name: 'Tests', path: '/mains-test-series', icon: 'event_note' },
-      { name: 'Answer Writing', path: '/student-answer-writing', icon: 'description' },
-      { name: 'Answer Evaluation', path: '/mains-results', icon: 'assignment' },
-      { name: 'Study Materials', path: '/mains-materials', icon: 'library_books' },
-      { name: 'Mentorship Sessions', path: '/mains-session', icon: 'groups' },
-      { name: 'Live Test', path: '/live-test', icon: 'description' }
-    ]
-  };
-  const optionalSubjectNames = new Map();
-  configuredOptionalSubjects.forEach(subject => {
-    if (typeof subject !== 'string' || !subject.trim()) return;
-    const name = subject.trim();
-    const key = name.toLocaleLowerCase();
-    if (!optionalSubjectNames.has(key)) optionalSubjectNames.set(key, name);
-  });
-  const optionalSubjects = [...optionalSubjectNames.values()];
-  const qualifyingPapers = ['Paper A (Indian Language)', 'Paper B (English)'];
-  const subjectGroup = (name, subjects, children) => ({
-    name,
-    path: '',
-    icon: 'menu_book',
-    children: subjects.map((subject) => ({ name: subject, path: '', icon: 'menu_book', children }))
-  });
-  const optionalMentorshipGroup = {
-    ...subjectGroup('Optional Mentorship Course', optionalSubjects, mainsTrackChildren),
-    children: optionalSubjects.map(subject => ({
-      name: subject,
-      path: '',
-      icon: 'menu_book',
-      children: mainsTrackChildren.map(child => child.name === 'Mains Test'
-        ? { ...child, path: '/mains-tests', queryParams: { optionalSubject: subject } }
-        : child)
-    }))
-  };
-  const optionalSeriesGroup = {
-    name: 'Optional Test Series',
-    path: '',
-    icon: 'edit_note',
-    children: optionalSubjects.map(subject => ({
-      name: subject,
-      path: '',
-      icon: 'menu_book',
-      children: [{
-        ...mainsSeriesGroup.children[0],
-        path: '/mains-test-series',
-        queryParams: { optionalSubject: subject }
-      }]
-    }))
-  };
-  const essayQuery = { paper: 'Essay' };
-  const essayGroup = {
-    name: 'Essay',
-    path: '',
-    icon: 'edit_note',
-    children: mainsTrackChildren.map(child => ({
-      ...child,
-      queryParams: { ...(child.queryParams || {}), ...essayQuery }
-    }))
-  };
-  const qualifyingGroup = subjectGroup('Qualifying Papers', qualifyingPapers, mainsTrackChildren);
-  const liveClassesMenu = {
-    name: 'Live classes',
-    path: '',
-    icon: 'live_tv',
-    children: [
-      { name: 'Daily Current Affairs', path: '/view/current', icon: 'article' },
-      { name: 'G.S.', path: '/pre-materials', icon: 'menu_book' },
-      { name: 'CSAT', path: '/prelims-tests', icon: 'quiz' }
-    ]
-  };
-  const supportMenu = { name: 'Support Tickets', path: '/support-tickets', icon: 'support' };
 
   // Admin menu (no type needed)
   if (role === 'admin') {
@@ -246,7 +135,9 @@ const getMenuItems = (user, configuredOptionalSubjects = []) => {
 
            { name: 'App Settings', path: '/app-settings', icon: 'phone_android' },
           
-           { name: 'Careers', path: '/careers', icon: 'work' }
+           { name: 'Careers', path: '/careers', icon: 'work' },
+
+           { name: 'Student Menu', path: '/student-menu', icon: 'menu' }
              
         ] 
       },
@@ -261,65 +152,8 @@ const getMenuItems = (user, configuredOptionalSubjects = []) => {
     ];
   }
 
-  // Student menus based on type
   if (role === 'student') {
-    const mentorshipChildren = [];
-    const testSeriesChildren = [];
-    if (type === USER_TYPES.PRE || type === USER_TYPES.COMBO) {
-      mentorshipChildren.push(prelimsExamMenu);
-      testSeriesChildren.push(prelimsSeriesGroup);
-    }
-    if (type === USER_TYPES.MAINS || type === USER_TYPES.COMBO) {
-      mentorshipChildren.push(mainsExamMenu);
-      testSeriesChildren.push(mainsSeriesGroup);
-    }
-
-    switch (type) {
-      case USER_TYPES.FRESH:
-        return [
-          ...commonItems,
-          { name: 'Demo Test', path: '/demo-tests', icon: 'assignment' },
-          supportMenu
-        ];
-
-      case USER_TYPES.PRE:
-        return [
-          ...commonItems,
-          { name: 'Mentorship Course', path: '', icon: 'school', children: mentorshipChildren },
-          { name: 'Test Series', path: '', icon: 'event_note', children: testSeriesChildren },
-          liveClassesMenu,
-          supportMenu
-        ];
-
-      case USER_TYPES.MAINS:
-        return [
-          ...commonItems,
-          { name: 'Mentorship Course', path: '', icon: 'school', children: mentorshipChildren },
-          ...(optionalSubjects.length ? [optionalMentorshipGroup] : []),
-          { name: 'Test Series', path: '', icon: 'event_note', children: testSeriesChildren },
-          ...(optionalSubjects.length ? [optionalSeriesGroup] : []),
-          essayGroup,
-          qualifyingGroup,
-          liveClassesMenu,
-          supportMenu
-        ];
-
-      case USER_TYPES.COMBO:
-        return [
-          ...commonItems,
-          { name: 'Mentorship Course', path: '', icon: 'school', children: mentorshipChildren },
-          ...(optionalSubjects.length ? [optionalMentorshipGroup] : []),
-          { name: 'Test Series', path: '', icon: 'event_note', children: testSeriesChildren },
-          ...(optionalSubjects.length ? [optionalSeriesGroup] : []),
-          essayGroup,
-          qualifyingGroup,
-          liveClassesMenu,
-          supportMenu
-        ];
-
-      default:
-        return commonItems;
-    }
+    return buildStudentNav(DEFAULT_STUDENT_MENUS, user, configuredOptionalSubjects);
   }
 
   return commonItems;

@@ -4,13 +4,14 @@ const User = require('../models/User');
 const OTP = require('../models/OTP'); // Make sure this line exists
 const QbankState = require('../models/QbankState');
 const { generateToken, getMenuItems } = require('../utils/helpers');
+const { menusForStudent } = require('../services/studentMenuService');
 const { findLoginUser } = require('../utils/loginAccount');
 const { handleError } = require('../middleware/errorHandler');
 const messages = require('../utils/messages');
 const emailService = require('../services/emailService'); // Make sure this line exists
 
 const getMenuItemsForUser = async (user) => {
-  if (user.role !== 'student' || !['mains', 'combo'].includes(user.type)) {
+  if (user.role !== 'student') {
     return getMenuItems(user);
   }
 
@@ -19,7 +20,7 @@ const getMenuItemsForUser = async (user) => {
   const configuredOptionalSubjects = Array.isArray(optionals)
     ? optionals.map(item => typeof item?.name === 'string' ? item.name : '')
     : [];
-  return getMenuItems(user, configuredOptionalSubjects);
+  return menusForStudent(user, configuredOptionalSubjects);
 };
 
 

@@ -17,13 +17,13 @@ const item = (key, name, extra = {}) => ({
   expandKind: extra.expandKind || ''
 });
 
-const mainsTrack = (parentKey, types, start) => [
-  item(`${parentKey}-mains-test`, 'Mains Test', { parentKey, path: '/mains-tests', icon: 'quiz', studentTypes: types, sortOrder: start }),
-  item(`${parentKey}-daw`, 'Daily Answer Writing', { parentKey, path: '/student-answer-writing', icon: 'description', studentTypes: types, sortOrder: start + 1 }),
-  item(`${parentKey}-eval`, 'Daily Answer Evaluation', { parentKey, path: '/mains-results', icon: 'assignment', studentTypes: types, sortOrder: start + 2 }),
-  item(`${parentKey}-materials`, 'Study Materials', { parentKey, path: '/mains-materials', icon: 'library_books', studentTypes: types, sortOrder: start + 3 }),
-  item(`${parentKey}-sessions`, 'Mentorship Sessions', { parentKey, path: '/mains-session', icon: 'groups', studentTypes: types, sortOrder: start + 4 }),
-  item(`${parentKey}-live`, 'Live Test', { parentKey, path: '/live-test', icon: 'description', studentTypes: types, sortOrder: start + 5 })
+const mainsTrack = (parentKey, types, start, extra = {}) => [
+  item(`${parentKey}-mains-test`, 'Mains Test', { parentKey, path: '/mains-tests', icon: 'quiz', studentTypes: types, sortOrder: start, ...extra }),
+  item(`${parentKey}-daw`, 'Daily Answer Writing', { parentKey, path: '/student-answer-writing', icon: 'description', studentTypes: types, sortOrder: start + 1, ...extra }),
+  item(`${parentKey}-eval`, 'Daily Answer Evaluation', { parentKey, path: '/mains-results', icon: 'assignment', studentTypes: types, sortOrder: start + 2, ...extra }),
+  item(`${parentKey}-materials`, 'Study Materials', { parentKey, path: '/mains-materials', icon: 'library_books', studentTypes: types, sortOrder: start + 3, ...extra }),
+  item(`${parentKey}-sessions`, 'Mentorship Sessions', { parentKey, path: '/mains-session', icon: 'groups', studentTypes: types, sortOrder: start + 4, ...extra }),
+  item(`${parentKey}-live`, 'Live Test', { parentKey, path: '/live-test', icon: 'description', studentTypes: types, sortOrder: start + 5, ...extra })
 ];
 
 const DEFAULT_STUDENT_MENUS = [
@@ -62,8 +62,15 @@ const DEFAULT_STUDENT_MENUS = [
   }),
   item('essay', 'Essay', { icon: 'edit_note', studentTypes: TYPES_MAINS, sortOrder: 70, expandKind: 'essay' }),
   ...mainsTrack('essay', TYPES_MAINS, 10),
-  item('qualifying', 'Qualifying Papers', { icon: 'menu_book', studentTypes: TYPES_MAINS, sortOrder: 80, expandKind: 'qualifying' }),
-  ...mainsTrack('qualifying', TYPES_MAINS, 10),
+  item('qualifying', 'Qualifying Papers', { icon: 'menu_book', studentTypes: TYPES_MAINS, sortOrder: 80 }),
+  item('qualifying-paper-a', 'Paper A (Indian Language)', {
+    parentKey: 'qualifying', icon: 'menu_book', studentTypes: TYPES_MAINS, sortOrder: 10
+  }),
+  ...mainsTrack('qualifying-paper-a', TYPES_MAINS, 10, { queryParams: { paper: 'Paper A (Indian Language)' } }),
+  item('qualifying-paper-b', 'Paper B (English)', {
+    parentKey: 'qualifying', icon: 'menu_book', studentTypes: TYPES_MAINS, sortOrder: 20
+  }),
+  ...mainsTrack('qualifying-paper-b', TYPES_MAINS, 10, { queryParams: { paper: 'Paper B (English)' } }),
   item('live-classes', 'Live classes', { icon: 'live_tv', studentTypes: TYPES_ENROLLED, sortOrder: 90 }),
   item('live-current', 'Daily Current Affairs', { parentKey: 'live-classes', path: '/view/current', icon: 'article', studentTypes: TYPES_ENROLLED, sortOrder: 10 }),
   item('live-gs', 'G.S.', { parentKey: 'live-classes', path: '/pre-materials', icon: 'menu_book', studentTypes: TYPES_ENROLLED, sortOrder: 20 }),

@@ -28,3 +28,33 @@ test('hidden and type-filtered menus are omitted', () => {
   const nav = buildStudentNav(docs, { type: 'pre' });
   assert.deepEqual(nav.map(item => item.name), ['Shown']);
 });
+
+test('Essay submenu uses concise answer-writing labels for default and saved menus', () => {
+  const defaultNav = buildStudentNav(DEFAULT_STUDENT_MENUS, { type: 'mains' });
+  const essay = defaultNav.find(item => item.name === 'Essay');
+  assert.deepEqual(essay.children.map(item => item.name), [
+    'Mains Test',
+    'Answer Writing',
+    'Answer Evaluation',
+    'Study Materials',
+    'Mentorship Sessions',
+    'Live Test'
+  ]);
+  assert.equal(essay.children[0].path, '/mains-test-essay');
+  assert.equal(essay.children[0].queryParams, undefined);
+  assert.equal(essay.children[1].path, '/essay-answer-writing');
+  assert.ok(defaultNav.find(item => item.name === 'Mentorship Course').children
+    .find(item => item.name === 'Mains Examination').children
+    .some(item => item.name === 'Daily Answer Writing'));
+
+  const savedMenus = DEFAULT_STUDENT_MENUS.map(item =>
+    item.key === 'essay-daw'
+      ? { ...item, name: 'Daily Answer Writing' }
+      : item.key === 'essay-eval'
+        ? { ...item, name: 'Daily Answer Evaluation' }
+        : item
+  );
+  const savedEssay = buildStudentNav(savedMenus, { type: 'mains' }).find(item => item.name === 'Essay');
+  assert.ok(savedEssay.children.some(item => item.name === 'Answer Writing'));
+  assert.ok(savedEssay.children.some(item => item.name === 'Answer Evaluation'));
+});

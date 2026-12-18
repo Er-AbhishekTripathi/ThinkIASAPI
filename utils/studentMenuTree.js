@@ -16,9 +16,8 @@ const toNavItem = (doc) => {
 };
 
 const withOptional = (child, subject, kind) => {
-  const inject = kind === 'optional_series'
-    || child.path === '/mains-tests'
-    || child.name === 'Mains Test';
+  const inject = kind === 'optional_mentorship'
+    || kind === 'optional_series';
   if (!inject) return { ...child };
   return {
     ...child,
@@ -75,10 +74,28 @@ const buildStudentNav = (docs, user, configuredOptionalSubjects = []) => {
     }
 
     if (kind === 'essay') {
-      item.children = kids.map((child) => ({
-        ...child,
-        queryParams: { ...(child.queryParams || {}), paper: 'Essay' }
-      }));
+      item.children = kids.map((child) => {
+        const name = child.name === 'Daily Answer Writing'
+          ? 'Answer Writing'
+          : child.name === 'Daily Answer Evaluation'
+            ? 'Answer Evaluation'
+            : child.name;
+        if (name === 'Mains Test') {
+          const queryParams = { ...(child.queryParams || {}) };
+          delete queryParams.paper;
+          return {
+            ...child,
+            name,
+            path: '/mains-test-essay',
+            queryParams: Object.keys(queryParams).length ? queryParams : undefined
+          };
+        }
+        return {
+          ...child,
+          name,
+          queryParams: { ...(child.queryParams || {}), paper: 'Essay' }
+        };
+      });
       return item;
     }
 
@@ -89,7 +106,7 @@ const buildStudentNav = (docs, user, configuredOptionalSubjects = []) => {
         icon: 'menu_book',
         children: kids.map((child) => ({
           ...child,
-          queryParams: { ...(child.queryParams || {}), paper: paper.paper }
+          queryParams: { ...(child.queryParams || {}), paper }
         }))
       }));
       return item;

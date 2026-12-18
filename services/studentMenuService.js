@@ -10,11 +10,42 @@ const slugify = (value) => String(value || '')
   .replace(/^-+|-+$/g, '')
   .slice(0, 80);
 
+const LEGACY_QUALIFYING_LEAVES = [
+  'qualifying-mains-test',
+  'qualifying-daw',
+  'qualifying-eval',
+  'qualifying-materials',
+  'qualifying-sessions',
+  'qualifying-live'
+];
+
 const ensureStudentMenus = async () => {
   const count = await StudentMenu.countDocuments();
   if (count === 0) {
     await StudentMenu.insertMany(DEFAULT_STUDENT_MENUS);
+    return;
   }
+
+  const existing = await StudentMenu.find().select('key').lean();
+  const keys = new Set(existing.map((doc) => doc.key));
+  const missing = DEFAULT_STUDENT_MENUS.filter((menu) => !keys.has(menu.key));
+  if (missing.length) {
+    await StudentMenu.insertMany(missing);
+  }
+
+  await StudentMenu.updateOne(
+    { key: 'qualifying' },
+    { $set: { name: 'Qualifying Papers', visible: true, expandKind: '', studentTypes: ['mains', 'combo'] } }
+  );
+  await StudentMenu.updateOne(
+    { key: 'qualifying-paper-a' },
+    { $set: { name: 'Paper A (Indian Language)', parentKey: 'qualifying', visible: true, studentTypes: ['mains', 'combo'] } }
+  );
+  await StudentMenu.updateOne(
+    { key: 'qualifying-paper-b' },
+    { $set: { name: 'Paper B (English)', parentKey: 'qualifying', visible: true, studentTypes: ['mains', 'combo'] } }
+  );
+  await StudentMenu.deleteMany({ key: { $in: LEGACY_QUALIFYING_LEAVES } });
 };
 
 const listMenus = async () => {
@@ -108,6 +139,17 @@ const deleteMenu = async (id) => {
   return { deletedCount: keys.length };
 };
 
+const reorderMenus = async (items) => {
+  const updates = Array.isArray(items) ? items : [];
+  await Promise.all(updates.map((item) => {
+    if (!item?.id) return null;
+    return StudentMenu.findByIdAndUpdate(item.id, {
+      sortOrder: Number.isFinite(Number(item.sortOrder)) ? Number(item.sortOrder) : 0
+    });
+  }));
+  return listMenus();
+};
+
 const resetMenus = async () => {
   await StudentMenu.deleteMany({});
   await StudentMenu.insertMany(DEFAULT_STUDENT_MENUS);
@@ -132,5 +174,6 @@ module.exports = {
   updateMenu,
   deleteMenu,
   resetMenus,
+  reorderMenus,
   menusForStudent
 };

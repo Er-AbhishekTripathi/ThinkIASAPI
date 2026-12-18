@@ -10,6 +10,8 @@ test('default student catalog matches getMenuItems for combo and fresh', () => {
   assert.deepEqual(combo, buildStudentNav(DEFAULT_STUDENT_MENUS, { role: 'student', type: 'combo' }, optionals));
   assert.ok(combo.some(item => item.name === 'Mentorship Course'));
   assert.ok(combo.some(item => item.name === 'Optional Mentorship Course'));
+  const qualifying = combo.find(item => item.name === 'Qualifying Papers');
+  assert.deepEqual(qualifying.children.map(item => item.name), ['Paper A (Indian Language)', 'Paper B (English)']);
   const fresh = getMenuItems({ role: 'student', type: 'fresh' });
   assert.deepEqual(fresh.map(item => item.name), ['Dashboard', 'Demo Test', 'Support Tickets']);
   assert.ok(getMenuItems({ role: 'admin' }).some(item =>

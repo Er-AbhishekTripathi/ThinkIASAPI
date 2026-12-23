@@ -3,6 +3,7 @@ const Result = require('../models/Result');
 const Question = require('../models/Question');
 const QbankState = require('../models/QbankState');
 const TestSeries = require('../models/TestSeries');
+const { mainsPaperQuery } = require('../utils/paperScope');
 
 class TestService {
   static async getQbankTestVisibility() {
@@ -100,6 +101,7 @@ class TestService {
   const reopenIds = new Set(reopens.map(item => String(item.test)));
   const tests = await Test.find({
     isActive: true,
+    qbankKind: { $ne: 'mains' },
     $or: [
       { qbankKind: 'pre' },
       { qbankKind: { $exists: false } }
@@ -242,17 +244,7 @@ class TestService {
         : includeOptionalSubjects
           ? {}
           : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
-      const essayMatch = {
-        $or: [
-          { paper: { $regex: '^essay$', $options: 'i' } },
-          { subject: { $regex: '^essay$', $options: 'i' } }
-        ]
-      };
-      const paperFilter = /^essay$/i.test(String(paper || '').trim())
-        ? essayMatch
-        : paper
-          ? { paper: { $regex: `^${String(paper).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }
-          : { $nor: essayMatch.$or };
+      const paperFilter = mainsPaperQuery(paper);
       const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',

@@ -1,7 +1,4 @@
-const QUALIFYING_PAPERS = [
-  { name: 'Paper A (Indian Language)', paper: 'Paper A (Indian Language)' },
-  { name: 'Paper B (English)', paper: 'Paper B (English)' }
-];
+const QUALIFYING_PAPERS = ['Paper A (Indian Language)', 'Paper B (English)'];
 
 const toNavItem = (doc) => {
   const item = {
@@ -101,7 +98,7 @@ const buildStudentNav = (docs, user, configuredOptionalSubjects = []) => {
 
     if (kind === 'qualifying') {
       item.children = QUALIFYING_PAPERS.map((paper) => ({
-        name: paper.name,
+        name: paper,
         path: '',
         icon: 'menu_book',
         children: kids.map((child) => ({

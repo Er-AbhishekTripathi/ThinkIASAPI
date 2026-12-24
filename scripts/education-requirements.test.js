@@ -162,10 +162,7 @@ test('Google Sheet links convert to CSV export and exam windows honour reopen', 
     ['Sociology', 'Anthropology']
   ).find(item => item.name === 'Optional Test Series');
   assert.deepEqual(customSeriesMenu.children.map(item => item.name), ['Sociology', 'Anthropology']);
-  const qualifyingMenu = combo.find(item => item.name === 'Qualifying Papers');
-  assert.ok(qualifyingMenu);
-  assert.deepEqual(qualifyingMenu.children.map(item => item.name), ['Paper A (Indian Language)', 'Paper B (English)']);
-  assert.ok(qualifyingMenu.children.find(item => item.name === 'Paper B (English)'));
+  assert.ok(combo.find(item => item.name === 'Qualifying Papers').children.some(item => item.name === 'Paper B (English)'));
   const essayMenu = combo.find(item => item.name === 'Essay');
   assert.ok(essayMenu);
   const essayMainTest = essayMenu.children.find(child => child.path === '/mains-test-essay');

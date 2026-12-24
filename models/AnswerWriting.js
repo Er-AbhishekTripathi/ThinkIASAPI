@@ -16,6 +16,12 @@ const questionSchema = new mongoose.Schema({
 });
 
 const answerWritingSchema = new mongoose.Schema({
+  category: {
+    type: String,
+    enum: ['mains', 'essay'],
+    default: 'mains',
+    index: true
+  },
   name: {
     type: String,
     required: [true, 'Exercise name is required'],

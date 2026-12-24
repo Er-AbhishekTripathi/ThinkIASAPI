@@ -38,7 +38,8 @@ const createAnswerWriting = async (req, res) => {
       questionPaperPDFHi,
       startDateTime,
       endDateTime,
-      order
+      order,
+      category
     } = req.body;
 
     if (!name || !description || !questions || !questions.length || !startDateTime || !endDateTime) {
@@ -85,6 +86,7 @@ const createAnswerWriting = async (req, res) => {
       startDateTime: start,
       endDateTime: end,
       order: order || 0,
+      category: category === 'essay' ? 'essay' : 'mains',
       createdBy: req.user._id,
       updatedBy: req.user._id
     });
@@ -108,9 +110,10 @@ const createAnswerWriting = async (req, res) => {
 // @access  Private/Admin
 const getAllAnswerWritingAdmin = async (req, res) => {
   try {
-    const { search, status, fromDate, toDate, lang = 'en' } = req.query;
+    const { search, status, fromDate, toDate, lang = 'en', category } = req.query;
     
     let query = {};
+    if (category === 'essay' || category === 'mains') query.category = category;
     
     if (search) {
       query.$or = [
@@ -161,7 +164,7 @@ const getAllAnswerWritingAdmin = async (req, res) => {
 // @access  Private (Student)
 const getAvailableExercises = async (req, res) => {
   try {
-    const { lang = 'en' } = req.query;
+    const { lang = 'en', category } = req.query;
     const now = new Date();
     
     const userSubmissions = await StudentAnswerSubmission.find({
@@ -173,7 +176,8 @@ const getAvailableExercises = async (req, res) => {
     const exercises = await AnswerWriting.find({ 
       isActive: true,
       endDateTime: { $gte: now },
-      _id: { $nin: submittedExerciseIds }
+      _id: { $nin: submittedExerciseIds },
+      ...(category === 'essay' || category === 'mains' ? { category } : {})
     })
       .select('-createdBy -updatedBy -__v')
       .sort({ order: -1, startDateTime: 1 });
@@ -299,7 +303,7 @@ const updateAnswerWriting = async (req, res) => {
     }
 
     const updates = {};
-    const updateableFields = ['name', 'nameHi', 'description', 'descriptionHi', 'questions', 'questionPaperPDF', 'questionPaperPDFHi', 'startDateTime', 'endDateTime', 'isActive', 'order'];
+    const updateableFields = ['name', 'nameHi', 'description', 'descriptionHi', 'questions', 'questionPaperPDF', 'questionPaperPDFHi', 'startDateTime', 'endDateTime', 'isActive', 'order', 'category'];
     
     updateableFields.forEach(field => {
       if (req.body[field] !== undefined) {

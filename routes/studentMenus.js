@@ -20,10 +20,6 @@ router.post('/', handle(async (req, res) => {
   res.status(201).json({ success: true, data: await studentMenuService.createMenu(req.body) });
 }));
 
-router.put('/reorder', handle(async (req, res) => {
-  res.json({ success: true, data: await studentMenuService.reorderMenus(req.body.items) });
-}));
-
 router.put('/:id', handle(async (req, res) => {
   const data = await studentMenuService.updateMenu(req.params.id, req.body);
   if (!data) return res.status(404).json({ success: false, message: 'Menu not found.' });

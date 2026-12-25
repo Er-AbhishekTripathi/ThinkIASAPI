@@ -232,15 +232,17 @@ const getStudentMeetings = async (req, res) => {
     const filter = { status: { $ne: 'cancelled' } };
     if (req.user.role === 'student') {
       const requested = audience || (req.user.type === 'mains' ? 'mains' : req.user.type === 'combo' ? null : 'pre');
-      if (requested && !canAccessPlan(req.user.type, requested)) {
+      if (requested !== 'essay' && requested && !canAccessPlan(req.user.type, requested)) {
         return res.status(403).json({
           success: false,
           message: requested === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.'
         });
       }
+      if (requested === 'essay') filter.audience = 'essay';
       if (requested === 'mains') filter.audience = 'mains';
       if (requested === 'pre') filter.audience = 'pre';
     } else {
+      if (audience === 'essay') filter.audience = 'essay';
       if (audience === 'mains') filter.audience = 'mains';
       if (audience === 'pre') filter.audience = 'pre';
     }

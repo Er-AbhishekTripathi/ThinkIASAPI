@@ -194,6 +194,8 @@ test('Mains test API defaults to tests without an optional subject and supports 
   assert.equal(filters[1].$or, undefined);
   assert.equal(filters[0].$nor[0].paper.$regex, '^essay$');
   assert.equal(filters[0].$nor[1].subject.$regex, '^essay$');
+  assert.ok(filters[0].$nor.some(item => item.paper?.$regex === 'paper\\s*a'));
+  assert.ok(filters[0].$nor.some(item => item.paper?.$regex === 'paper\\s*b'));
   assert.equal(filters[2].$or[0].paper.$regex, '^essay$');
   assert.equal(filters[2].$or[1].subject.$regex, '^essay$');
   assert.deepEqual(generalMains.map(item => item.title), ['Question-ready test']);

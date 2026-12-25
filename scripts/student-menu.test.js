@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { getMenuItems } = require('../utils/helpers');
+const { mainsPaperQuery } = require('../utils/paperScope');
 const { DEFAULT_STUDENT_MENUS } = require('../utils/studentMenuCatalog');
 const { buildStudentNav } = require('../utils/studentMenuTree');
 
@@ -15,6 +16,14 @@ test('default student catalog matches getMenuItems for combo and fresh', () => {
   assert.ok(getMenuItems({ role: 'admin' }).some(item =>
     item.name === 'Website Page Manage' && item.children.some(child => child.path === '/student-menu')
   ));
+});
+
+test('mains paper query keeps GS, Essay and Qualifying lists separate', () => {
+  const general = mainsPaperQuery('');
+  assert.ok(general.$nor.some(item => item.paper?.$regex === '^essay$'));
+  assert.ok(general.$nor.some(item => item.paper?.$regex === 'paper\\s*a'));
+  assert.equal(mainsPaperQuery('Essay').$or[0].paper.$regex, '^essay$');
+  assert.ok(mainsPaperQuery('Paper A (Indian Language)').$or[0].paper.$regex.includes('paper'));
 });
 
 test('hidden and type-filtered menus are omitted', () => {

@@ -7,6 +7,7 @@ const SupportTicket = require('../models/SupportTicket');
 const QuizSubmission = require('../models/QuizSubmission');
 const DemoResult = require('../models/DemoResult');
 const QbankState = require('../models/QbankState');
+const TestSeries = require('../models/TestSeries');
 
 const withExistingTest = () => [
   {
@@ -86,7 +87,7 @@ class AnalyticsService {
 
   static async getPlatformStatistics() {
     const since24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [totalTests, totalStudents, resultCounts, qbankState, prelimsQuestions, mainsQuestions, newSupportRequests, openSupportRequests, quizAttempts, recentQuizAttempts, demoAttempts, recentDemoAttempts] = await Promise.all([
+    const [totalTests, totalStudents, resultCounts, qbankState, prelimsQuestions, mainsQuestions, newSupportRequests, openSupportRequests, quizAttempts, recentQuizAttempts, demoAttempts, recentDemoAttempts, prelimsTestSeries, mainsTestSeries] = await Promise.all([
       Test.countDocuments({ isDeleted: { $ne: true }, seriesId: { $in: [null, undefined] } }),
       User.countDocuments({ role: 'student' }),
       Result.aggregate([...withExistingTest(), { $count: 'count' }]),
@@ -98,12 +99,16 @@ class AnalyticsService {
       QuizSubmission.countDocuments({}),
       QuizSubmission.countDocuments({ submittedAt: { $gte: since24Hours } }),
       DemoResult.countDocuments({}),
-      DemoResult.countDocuments({ submittedAt: { $gte: since24Hours } })
+      DemoResult.countDocuments({ submittedAt: { $gte: since24Hours } }),
+      TestSeries.countDocuments({ kind: 'pre', isActive: true, status: 'live' }),
+      TestSeries.countDocuments({ kind: 'mains', isActive: true, status: 'live' })
     ]);
     const totalResults = resultCounts[0]?.count || 0;
     const qbankTests = Array.isArray(qbankState?.state?.tests) ? qbankState.state.tests : [];
     const visibleQbankTests = qbankTests.filter(test =>
-      test && !test.deleted && String(test.status || 'live').toLowerCase() !== 'draft'
+      test &&
+      !test.deleted &&
+      String(test.status || 'live').toLowerCase() === 'live'
     );
     const prelimsTests = visibleQbankTests.filter(test =>
       String(test.kind || 'PRELIMS').toUpperCase() === 'PRELIMS'
@@ -153,6 +158,8 @@ class AnalyticsService {
       totalResults,
       prelimsTests,
       mainsTests,
+      prelimsTestSeries,
+      mainsTestSeries,
       totalQuestions: prelimsQuestions,
       prelimsQuestions,
       mainsQuestions,

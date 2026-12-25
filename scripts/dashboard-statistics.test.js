@@ -18,9 +18,18 @@ test('dashboard counts exclude results linked to deleted tests',async()=>{
   '../models/SupportTicket':{countDocuments:async filter=>filter.status?9:2},
   '../models/QuizSubmission':{countDocuments:async filter=>filter.submittedAt?2:8},
   '../models/DemoResult':{countDocuments:async filter=>filter.submittedAt?3:7},
+  '../models/TestSeries':{countDocuments:async filter=>{
+    assert.equal(filter.isActive,true);
+    assert.equal(filter.status,'live');
+    return filter.kind==='pre'?3:2;
+  }},
   '../models/QbankState':{findOne:()=>({sort(){return this;},select(){return this;},lean:async()=>({state:{tests:[
    ...Array.from({length:4},()=>({kind:'PRELIMS',status:'live'})),
-   ...Array.from({length:5},()=>({kind:'MAINS',status:'live'}))
+   ...Array.from({length:5},()=>({kind:'MAINS',status:'live'})),
+   {kind:'PRELIMS',status:'draft'},
+   {kind:'MAINS',status:'completed'},
+   {kind:'MAINS',status:'inactive'},
+   {kind:'PRELIMS',deleted:true,status:'live'}
   ]}})})},
     '../models/Result':{aggregate:async pipeline=>{
      assert.ok(pipeline.some(stage=>stage.$lookup?.from==='tests'));
@@ -36,6 +45,7 @@ test('dashboard counts exclude results linked to deleted tests',async()=>{
  const stats=await module.exports.getPlatformStatistics();
  assert.equal(stats.totalTests,12);assert.equal(stats.totalStudents,34);assert.equal(stats.totalResults,9);
  assert.equal(stats.prelimsTests,4);assert.equal(stats.mainsTests,5);assert.equal(stats.totalQuestions,56);
+ assert.equal(stats.prelimsTestSeries,3);assert.equal(stats.mainsTestSeries,2);
  assert.equal(stats.prelimsQuestions,56);assert.equal(stats.mainsQuestions,21);
  assert.equal(stats.newSupportRequests,2);assert.equal(stats.openSupportRequests,9);
  assert.equal(stats.quizAttempts,8);assert.equal(stats.recentQuizAttempts,2);

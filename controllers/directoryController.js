@@ -2,10 +2,12 @@ const Directory = require('../models/Directory');
 const { normalizeMaterialLink } = require('../utils/materialLink');
 const { canAccessPlan } = require('../utils/planAccess');
 
-const normalizeSection = (value) => (value === 'mains' ? 'mains' : 'pre');
+const normalizeSection = (value) => (value === 'mains' ? 'mains' : value === 'essay' ? 'essay' : 'pre');
 const sectionFilter = (section) => (section === 'mains'
   ? { section: 'mains' }
-  : { $or: [{ section: 'pre' }, { section: { $exists: false } }, { section: null }] });
+  : section === 'essay'
+    ? { section: 'essay' }
+    : { $or: [{ section: 'pre' }, { section: { $exists: false } }, { section: null }] });
 const resolveSection = (req, parent) => {
   if (parent?.section) return normalizeSection(parent.section);
   return normalizeSection(req.body.section || req.query.section);

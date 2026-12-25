@@ -31,7 +31,9 @@ const createMeeting = async (req, res) => {
     }
 
     // Create meeting
-    const audience = req.body.audience === 'mains' ? 'mains' : 'pre';
+    const audience = req.body.audience === 'mains'
+      ? 'mains'
+      : req.body.audience === 'essay' ? 'essay' : 'pre';
     const meeting = new Meeting({
       title: title.trim(),
       description: (description || '').trim(),
@@ -66,7 +68,9 @@ const getAdminMeetings = async (req, res) => {
     const now = new Date();
 
     // Get all meetings created by this admin
-    const audienceFilter = req.query.audience === 'mains' ? { audience: 'mains' } : req.query.audience === 'pre' ? { audience: 'pre' } : {};
+    const audienceFilter = ['pre', 'mains', 'essay'].includes(req.query.audience)
+      ? { audience: req.query.audience }
+      : {};
     const meetings = await Meeting.find({ createdBy: userId, ...audienceFilter })
       .sort({ meetingDate: 1 });
 
@@ -166,7 +170,7 @@ const updateMeeting = async (req, res) => {
         meeting.duration = parseInt(duration);
       }
       if (meetingLink) meeting.meetingLink = meetingLink.trim();
-      if (audience === 'pre' || audience === 'mains') meeting.audience = audience;
+      if (['pre', 'mains', 'essay'].includes(audience)) meeting.audience = audience;
     }
 
     await meeting.save();
@@ -222,7 +226,9 @@ const getStudentMeetings = async (req, res) => {
     const now = new Date();
 
     // Get all meetings (students can see all admin-created meetings)
-    const audience = req.query.audience === 'mains' ? 'mains' : req.query.audience === 'pre' ? 'pre' : null;
+    const audience = ['pre', 'mains', 'essay'].includes(req.query.audience)
+      ? req.query.audience
+      : null;
     const filter = { status: { $ne: 'cancelled' } };
     if (req.user.role === 'student') {
       const requested = audience || (req.user.type === 'mains' ? 'mains' : req.user.type === 'combo' ? null : 'pre');

@@ -127,7 +127,7 @@ class ResultService {
 
   static async getStudentResults(studentId) {
     return await Result.find({ student: studentId })
-      .populate('test', 'title startTime duration marksPerQuestion negativeMarks videoLink')
+      .populate('test', 'title startTime duration marksPerQuestion negativeMarks videoLink paper subject optionalSubject qbankKind')
       .sort({ submittedAt: -1 });
   }
 

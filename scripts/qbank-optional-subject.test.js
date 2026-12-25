@@ -74,7 +74,7 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
     questions: []
   });
   assert.equal(studentTest.optionalSubject, 'Geography');
-  assert.equal(studentTest.paper, 'GS-I');
+  assert.equal(studentTest.paper, '');
 
   const essayResponse = await fetch(`http://127.0.0.1:${server.address().port}/qbank/state`, {
     method: 'PUT',
@@ -87,6 +87,8 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
         title: 'Essay Test',
         subject: 'Essay',
         paper: 'GS-I',
+        intro: '<p>Essay instructions</p>',
+        introHi: '<p>निबंध निर्देश</p>',
         status: 'live',
         start: '2026-12-28T18:00',
         end: '2026-12-30T23:00',
@@ -98,6 +100,8 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
   assert.equal(essayResponse.status, 200);
   assert.equal(syncedTest.subject, 'Essay');
   assert.equal(syncedTest.paper, 'Essay');
+  assert.equal(syncedTest.introPage, '<p>Essay instructions</p>');
+  assert.equal(syncedTest.introPageHi, '<p>निबंध निर्देश</p>');
 });
 
 test('QBank Suite Hindi options are synchronized to test questions', async t => {
@@ -193,6 +197,8 @@ test('Mains test API defaults to tests without an optional subject and supports 
   assert.equal(filters[1].$or, undefined);
   assert.equal(filters[0].$nor[0].paper.$regex, '^essay$');
   assert.equal(filters[0].$nor[1].subject.$regex, '^essay$');
+  assert.ok(filters[0].$nor.some(item => item.paper?.$regex === 'paper\\s*a'));
+  assert.ok(filters[0].$nor.some(item => item.paper?.$regex === 'paper\\s*b'));
   assert.equal(filters[2].$or[0].paper.$regex, '^essay$');
   assert.equal(filters[2].$or[1].subject.$regex, '^essay$');
   assert.deepEqual(generalMains.map(item => item.title), ['Question-ready test']);

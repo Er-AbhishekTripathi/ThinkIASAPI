@@ -21,13 +21,52 @@ const parseDate = (date, time) => {
 const parseScheduleEnd = (date, startTime, duration, status) => {
   const parsed = parseDate(date);
   if (parsed) {
-    if (typeof date === 'string' && date.includes('T')) return parsed;
-    return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
+    const raw = String(date);
+    const hasTime = raw.includes('T') || /\d{1,2}:\d{2}/.test(raw);
+    return hasTime ? parsed : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59);
   }
   if (status === 'live') return new Date('2099-12-31T23:59:59.999Z');
   if (!startTime) return null;
   return new Date(startTime.getTime() + duration * 60000);
 };
+
+router.get('/questions', async (req, res, next) => {
+  try {
+    const saved = await QbankState.findOne().sort({ updatedAt: -1 });
+    const questions = Array.isArray(saved?.state?.questions) ? saved.state.questions : [];
+    const exam = String(req.query.exam || '').trim().toLowerCase();
+    const mapped = questions
+      .filter((question) => question && !question.deleted && question.id)
+      .filter((question) => !exam || String(question.exam || '').trim().toLowerCase() === exam)
+      .map((question) => {
+        const englishOptions = Array.isArray(question.options) ? question.options : [];
+        const hindiOptions = Array.isArray(question.optionsHi)
+          ? question.optionsHi
+          : (Array.isArray(question.hiOptions) ? question.hiOptions : []);
+        return {
+          _id: String(question.id),
+          uid: String(question.id),
+          exam: question.exam || '',
+          subject: question.subject || '',
+          paper: question.paper || '',
+          kind: question.kind || '',
+          question: { english: String(question.en || ''), hindi: String(question.hi || '') },
+          description: { english: String(question.explanation || ''), hindi: '' },
+          options: [0, 1, 2, 3].map((index) => ({
+            english: String(typeof englishOptions[index] === 'string' ? englishOptions[index] : (englishOptions[index]?.en || '')),
+            hindi: String(typeof hindiOptions[index] === 'string' ? hindiOptions[index] : (hindiOptions[index]?.hi || ''))
+          })),
+          correctAnswer: Number(question.correct) || 0,
+          tags: [question.exam, question.subject, question.paper, question.kind].filter(Boolean),
+          isActive: true
+        };
+      });
+    const exams = [...new Set(questions.map((question) => String(question.exam || '').trim()).filter(Boolean))];
+    res.json({ questions: mapped, exams });
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get('/state', async (req, res, next) => {
   try {
@@ -93,16 +132,14 @@ router.put('/state', async (req, res, next) => {
       const marksPerQuestion = Number(item.marksPerQ ?? item.marksPerQuestion ?? 2) || 0;
       const questionIds = Array.isArray(item.questionIds) ? item.questionIds : [];
 
+      const subject = typeof item.subject === 'string' ? item.subject.trim() : '';
+      const paper = typeof item.paper === 'string' ? item.paper.trim() : '';
       const payload = {
         title: String(item.name || item.title || 'Prelims Test'),
         description: String(item.description || ''),
-        subject: typeof item.subject === 'string' ? item.subject.trim() : '',
+        subject: /^essay$/i.test(subject) || /^essay$/i.test(paper) ? 'Essay' : subject,
         optionalSubject: typeof item.optionalSubject === 'string' ? item.optionalSubject.trim() : '',
-        paper: (() => {
-          const subject = typeof item.subject === 'string' ? item.subject.trim() : '';
-          const paper = typeof item.paper === 'string' ? item.paper.trim() : '';
-          return /^essay$/i.test(subject) ? 'Essay' : paper;
-        })(),
+        paper: /^essay$/i.test(subject) || /^essay$/i.test(paper) ? 'Essay' : paper,
         startTime: startTime || new Date(),
         endTime: endTime || new Date((startTime || new Date()).getTime() + duration * 60000),
         duration,
@@ -111,12 +148,14 @@ router.put('/state', async (req, res, next) => {
         questionUids: questionIds.map(questionUid).filter(Boolean),
         introPage: String(item.intro || item.introPage || ''),
         introPageHi: String(item.introHi || item.introPageHi || ''),
+        introFontSize: Number(item.introFontSize || 18) || 18,
         questionPaperPDF: String(item.questionPaperPDF || ''),
         questionPaperPDFHi: String(item.questionPaperPDFHi || ''),
         isActive: String(item.status || 'live').toLowerCase() === 'live',
         createdBy: admin._id,
         qbankKey,
-        qbankKind
+        qbankKind,
+        examName: String(item.exam || item.examName || '')
       };
 
       await Test.findOneAndUpdate({ qbankKey }, payload, { upsert: true, new: true, runValidators: true });

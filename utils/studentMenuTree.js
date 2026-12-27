@@ -100,7 +100,7 @@ const buildStudentNav = (docs, user, configuredOptionalSubjects = []) => {
         name: paper,
         path: '',
         icon: 'menu_book',
-        children: kids.map((child) => withQuery(child, { paper: paper.paper }))
+        children: kids.map((child) => withQuery(child, { paper }))
       }));
       return item;
     }

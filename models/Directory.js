@@ -58,7 +58,7 @@ const directorySchema = new mongoose.Schema({
   },
   section: {
     type: String,
-    enum: ['pre', 'mains', 'essay'],
+    enum: ['pre', 'mains', 'essay', 'qualifying', 'optional'],
     default: 'pre',
     index: true
   }
@@ -142,8 +142,7 @@ directorySchema.statics.deleteRecursive = async function(directoryId) {
 // Method to check if path exists
 directorySchema.statics.pathExists = async function(fullPath, userId, section) {
   const query = { fullPath, createdBy: userId };
-  if (section === 'mains') query.section = 'mains';
-  else if (section === 'essay') query.section = 'essay';
+  if (section && section !== 'pre') query.section = section;
   else query.$or = [{ section: 'pre' }, { section: { $exists: false } }, { section: null }];
   return await this.findOne(query);
 };

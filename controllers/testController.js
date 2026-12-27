@@ -26,7 +26,6 @@ const getTests = async (req, res) => {
         ? req.query.paper.trim()
         : '';
       const includeOptionalSubjects = req.query.includeOptionalSubjects === 'true';
-      const paper = typeof req.query.paper === 'string' ? req.query.paper.trim() : '';
       tests = kind === 'mains'
         ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject, includeOptionalSubjects, paper)
         : await TestService.getAvailableTestsForStudent(req.user._id);

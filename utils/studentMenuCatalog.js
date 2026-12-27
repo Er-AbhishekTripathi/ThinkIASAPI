@@ -35,6 +35,7 @@ const DEFAULT_STUDENT_MENUS = [
   item('prelims-results', 'Results', { parentKey: 'prelims-exam', path: '/prelims-results', icon: 'assignment', studentTypes: TYPES_PRE, sortOrder: 20 }),
   item('pre-materials', 'Resources / Study Notes', { parentKey: 'prelims-exam', path: '/pre-materials', icon: 'library_books', studentTypes: TYPES_PRE, sortOrder: 30 }),
   item('pre-session', 'Mentorship Sessions', { parentKey: 'prelims-exam', path: '/pre-session', icon: 'groups', studentTypes: TYPES_PRE, sortOrder: 40 }),
+  item('prelims-live', 'Live Test', { parentKey: 'prelims-exam', path: '/prelims-live-test', icon: 'live_tv', studentTypes: TYPES_PRE, sortOrder: 50 }),
   item('mains-exam', 'Mains Examination', { parentKey: 'mentorship', icon: 'edit_note', studentTypes: TYPES_MAINS, sortOrder: 20 }),
   ...mainsTrack('mains-exam', TYPES_MAINS, 10, false, '/mains-exam-tests', 'mains-exam'),
   item('optional-mentorship', 'Optional Mentorship Course', {

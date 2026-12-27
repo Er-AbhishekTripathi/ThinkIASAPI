@@ -22,10 +22,6 @@ const { closeExpiredTestSeries } = require('./services/testSeriesLifecycle');
 
 const app = express();
 
-// Connect to MongoDB
-connectDB();
-
-
 // const cors = require('cors');
 
 // const allowedOrigins = [
@@ -181,27 +177,35 @@ const PORT = process.env.PORT || 5000;
 
 
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on port ${PORT}`);
-  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-  
-  // Initialize admin user
-  initializeAdmin();
+const startServer = async () => {
+  await connectDB();
 
-  let closingExpiredSeries = false;
-  const closeExpiredSeries = async () => {
-    if (closingExpiredSeries) return;
-    closingExpiredSeries = true;
-    try {
-      const closedCount = await closeExpiredTestSeries();
-      if (closedCount) console.log(`Closed ${closedCount} expired test series.`);
-    } catch (error) {
-      console.error('Unable to close expired test series:', error.message);
-    } finally {
-      closingExpiredSeries = false;
-    }
-  };
-  closeExpiredSeries();
-  const expiryTimer = setInterval(closeExpiredSeries, 60_000);
-  expiryTimer.unref();
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+
+    initializeAdmin();
+
+    let closingExpiredSeries = false;
+    const closeExpiredSeries = async () => {
+      if (closingExpiredSeries) return;
+      closingExpiredSeries = true;
+      try {
+        const closedCount = await closeExpiredTestSeries();
+        if (closedCount) console.log(`Closed ${closedCount} expired test series.`);
+      } catch (error) {
+        console.error('Unable to close expired test series:', error.message);
+      } finally {
+        closingExpiredSeries = false;
+      }
+    };
+    closeExpiredSeries();
+    const expiryTimer = setInterval(closeExpiredSeries, 60_000);
+    expiryTimer.unref();
+  });
+};
+
+startServer().catch((error) => {
+  console.error('Unable to start API server:', error);
+  process.exitCode = 1;
 });

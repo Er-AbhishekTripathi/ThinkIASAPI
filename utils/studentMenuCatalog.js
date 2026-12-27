@@ -17,13 +17,13 @@ const item = (key, name, extra = {}) => ({
   expandKind: extra.expandKind || ''
 });
 
-const mainsTrack = (parentKey, types, start, shortAnswerLabels = false, testPath = '/mains-tests', routePrefix = parentKey) => [
+const mainsTrack = (parentKey, types, start, shortAnswerLabels = false, testPath = '/mains-tests', routePrefix = parentKey, routeOverrides = {}) => [
   item(`${parentKey}-mains-test`, 'Mains Test', { parentKey, path: testPath, icon: 'quiz', studentTypes: types, sortOrder: start }),
-  item(`${parentKey}-daw`, shortAnswerLabels ? 'Answer Writing' : 'Daily Answer Writing', { parentKey, path: `/${routePrefix}-answer-writing`, icon: 'description', studentTypes: types, sortOrder: start + 1 }),
-  item(`${parentKey}-eval`, shortAnswerLabels ? 'Answer Evaluation' : 'Daily Answer Evaluation', { parentKey, path: `/${routePrefix}-results`, icon: 'assignment', studentTypes: types, sortOrder: start + 2 }),
-  item(`${parentKey}-materials`, 'Study Materials', { parentKey, path: `/${routePrefix}-materials`, icon: 'library_books', studentTypes: types, sortOrder: start + 3 }),
-  item(`${parentKey}-sessions`, 'Mentorship Sessions', { parentKey, path: `/${routePrefix}-sessions`, icon: 'groups', studentTypes: types, sortOrder: start + 4 }),
-  item(`${parentKey}-live`, 'Live Test', { parentKey, path: `/${routePrefix}-live-test`, icon: 'description', studentTypes: types, sortOrder: start + 5 })
+  item(`${parentKey}-daw`, shortAnswerLabels ? 'Answer Writing' : 'Daily Answer Writing', { parentKey, path: routeOverrides.answerWriting || `/${routePrefix}-answer-writing`, icon: 'description', studentTypes: types, sortOrder: start + 1 }),
+  item(`${parentKey}-eval`, shortAnswerLabels ? 'Answer Evaluation' : 'Daily Answer Evaluation', { parentKey, path: routeOverrides.results || `/${routePrefix}-results`, icon: 'assignment', studentTypes: types, sortOrder: start + 2 }),
+  item(`${parentKey}-materials`, 'Study Materials', { parentKey, path: routeOverrides.materials || `/${routePrefix}-materials`, icon: 'library_books', studentTypes: types, sortOrder: start + 3 }),
+  item(`${parentKey}-sessions`, 'Mentorship Sessions', { parentKey, path: routeOverrides.sessions || `/${routePrefix}-sessions`, icon: 'groups', studentTypes: types, sortOrder: start + 4 }),
+  item(`${parentKey}-live`, 'Live Test', { parentKey, path: routeOverrides.liveTest || `/${routePrefix}-live-test`, icon: 'description', studentTypes: types, sortOrder: start + 5 })
 ];
 
 const DEFAULT_STUDENT_MENUS = [
@@ -36,7 +36,13 @@ const DEFAULT_STUDENT_MENUS = [
   item('pre-materials', 'Resources / Study Notes', { parentKey: 'prelims-exam', path: '/pre-materials', icon: 'library_books', studentTypes: TYPES_PRE, sortOrder: 30 }),
   item('pre-session', 'Mentorship Sessions', { parentKey: 'prelims-exam', path: '/pre-session', icon: 'groups', studentTypes: TYPES_PRE, sortOrder: 40 }),
   item('mains-exam', 'Mains Examination', { parentKey: 'mentorship', icon: 'edit_note', studentTypes: TYPES_MAINS, sortOrder: 20 }),
-  ...mainsTrack('mains-exam', TYPES_MAINS, 10, false, '/mains-exam-tests', 'mains-exam'),
+  ...mainsTrack('mains-exam', TYPES_MAINS, 10, false, '/mains-mentorship', 'mains-exam', {
+    answerWriting: '/mains-mentorship-essay-answer-writing',
+    results: '/mains-mentorship-results',
+    materials: '/mains-mentorship-study-materials',
+    sessions: '/mains-mentorship-sessions',
+    liveTest: '/mentorship-live-test'
+  }),
   item('optional-mentorship', 'Optional Mentorship Course', {
     icon: 'menu_book', studentTypes: TYPES_MAINS, sortOrder: 40, expandKind: 'optional_mentorship'
   }),
@@ -51,9 +57,9 @@ const DEFAULT_STUDENT_MENUS = [
   item('mains-series-tests', 'Tests', { parentKey: 'mains-series', path: '/mains-test-series', icon: 'event_note', studentTypes: TYPES_MAINS, sortOrder: 10 }),
   item('mains-series-daw', 'Answer Writing', { parentKey: 'mains-series', path: '/mains-test-series-answer-writing', icon: 'description', studentTypes: TYPES_MAINS, sortOrder: 20 }),
   item('mains-series-eval', 'Answer Evaluation', { parentKey: 'mains-series', path: '/mains-test-series-results', icon: 'assignment', studentTypes: TYPES_MAINS, sortOrder: 30 }),
-  item('mains-series-materials', 'Study Materials', { parentKey: 'mains-series', path: '/mains-test-series-materials', icon: 'library_books', studentTypes: TYPES_MAINS, sortOrder: 40 }),
-  item('mains-series-sessions', 'Mentorship Sessions', { parentKey: 'mains-series', path: '/mains-test-series-sessions', icon: 'groups', studentTypes: TYPES_MAINS, sortOrder: 50 }),
-  item('mains-series-live', 'Live Test', { parentKey: 'mains-series', path: '/mains-test-series-live-test', icon: 'description', studentTypes: TYPES_MAINS, sortOrder: 60 }),
+  item('mains-series-materials', 'Study Materials', { parentKey: 'mains-series', path: '/mains-mentorship-study-materials', icon: 'library_books', studentTypes: TYPES_MAINS, sortOrder: 40 }),
+  item('mains-series-sessions', 'Mentorship Sessions', { parentKey: 'mains-series', path: '/mains-mentorship-sessions', icon: 'groups', studentTypes: TYPES_MAINS, sortOrder: 50 }),
+  item('mains-series-live', 'Live Test', { parentKey: 'mains-series', path: '/mentorship-live-test', icon: 'description', studentTypes: TYPES_MAINS, sortOrder: 60 }),
   item('optional-series', 'Optional Test Series', {
     icon: 'edit_note', studentTypes: TYPES_MAINS, sortOrder: 60, expandKind: 'optional_series'
   }),

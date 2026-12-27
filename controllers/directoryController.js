@@ -201,7 +201,7 @@ const getDirectoryTree = async (req, res) => {
     const userId = req.user._id;
     const { parentId } = req.query;
     const section = normalizeSection(req.query.section);
-    if (req.user.role === 'student' && !canAccessPlan(req.user.type, section)) {
+    if (req.user.role === 'student' && section !== 'essay' && !canAccessPlan(req.user.type, section)) {
       return res.status(403).json({
         success: false,
         message: section === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.'

@@ -16,6 +16,12 @@ const questionSchema = new mongoose.Schema({
 });
 
 const answerWritingSchema = new mongoose.Schema({
+  category: {
+    type: String,
+    enum: ['mains', 'essay', 'qualifying', 'optional'],
+    default: 'mains',
+    index: true
+  },
   name: {
     type: String,
     required: [true, 'Exercise name is required'],
@@ -68,6 +74,14 @@ const answerWritingSchema = new mongoose.Schema({
     modelAnswerPDFHi: {
       type: String,
       default: ''
+    },
+    releaseStartAt: {
+      type: Date,
+      default: null
+    },
+    releaseEndAt: {
+      type: Date,
+      default: null
     },
     isActive: {
       type: Boolean,

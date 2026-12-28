@@ -2,11 +2,26 @@ const jwt = require('jsonwebtoken');
 const { JWT } = require('../config/constants');
 const User = require('../models/User');
 const OTP = require('../models/OTP'); // Make sure this line exists
+const QbankState = require('../models/QbankState');
 const { generateToken, getMenuItems } = require('../utils/helpers');
+const { menusForStudent } = require('../services/studentMenuService');
 const { findLoginUser } = require('../utils/loginAccount');
 const { handleError } = require('../middleware/errorHandler');
 const messages = require('../utils/messages');
 const emailService = require('../services/emailService'); // Make sure this line exists
+
+const getMenuItemsForUser = async (user) => {
+  if (user.role !== 'student') {
+    return getMenuItems(user);
+  }
+
+  const saved = await QbankState.findOne().sort({ updatedAt: -1 }).select('state');
+  const optionals = saved?.state?.masters?.optionals;
+  const configuredOptionalSubjects = Array.isArray(optionals)
+    ? optionals.map(item => typeof item?.name === 'string' ? item.name : '')
+    : [];
+  return menusForStudent(user, configuredOptionalSubjects);
+};
 
 
 const sendPasswordResetOTP = async (req, res) => {
@@ -462,7 +477,7 @@ const register = async (req, res) => {
 
     // Generate token
     const token = generateToken(user._id);
-    const menuItems = getMenuItems(user);
+    const menuItems = await getMenuItemsForUser(user);
 
     // Delete OTP record after successful registration
     await OTP.deleteOne({ _id: verifiedOTP._id });
@@ -516,10 +531,11 @@ const login = async (req, res) => {
       return res.status(400).json({ message: messages.en.invalidCredentials });
     }
 
+    if (user.isBlocked === true) return res.status(403).json(require('../utils/accountStatus').blockedAccount);
     if (user.isActive === false) return res.status(403).json(require('../utils/accountStatus').inactiveAccount);
 
     const token = generateToken(user._id);
-    const menuItems = getMenuItems(user);
+    const menuItems = await getMenuItemsForUser(user);
 
     res.json({
       message: messages.en.loginSuccess,
@@ -534,7 +550,7 @@ const login = async (req, res) => {
 
 const getCurrentUser = async (req, res) => {
   try {
-    const menuItems = getMenuItems(req.user);
+    const menuItems = await getMenuItemsForUser(req.user);
     res.json({
       user: req.user.toJSON(), // This will automatically remove type for admin
       menuItems

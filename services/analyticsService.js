@@ -2,9 +2,12 @@ const Test = require('../models/Test');
 const Result = require('../models/Result');
 const User = require('../models/User');
 const Question = require('../models/Question');
+const MainsQuestion = require('../models/MainsQuestion');
 const SupportTicket = require('../models/SupportTicket');
 const QuizSubmission = require('../models/QuizSubmission');
 const DemoResult = require('../models/DemoResult');
+const QbankState = require('../models/QbankState');
+const TestSeries = require('../models/TestSeries');
 
 const withExistingTest = () => [
   {
@@ -30,7 +33,7 @@ class AnalyticsService {
     
     if (!test) throw new Error('Test not found');
 
-    const results = await Result.find({ test: testId }).populate('student', 'fullName email profileImage');
+    const results = await Result.find({ test: testId }).populate('student', 'fullName email');
     const totalStudents = results.length;
     
     const scores = results.map(r => r.score);
@@ -83,22 +86,36 @@ class AnalyticsService {
   }
 
   static async getPlatformStatistics() {
-    const last24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [totalTests, prelimsTests, mainsTests, totalStudents, resultCounts, totalQuestions, newSupportRequests, openSupportRequests, quizAttempts, recentQuizAttempts, demoAttempts, recentDemoAttempts] = await Promise.all([
-      Test.countDocuments({ isDeleted: { $ne: true } }),
-      Test.countDocuments({ isDeleted: { $ne: true }, seriesKind: 'pre' }),
-      Test.countDocuments({ isDeleted: { $ne: true }, seriesKind: 'mains' }),
+    const since24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [totalTests, totalStudents, resultCounts, qbankState, prelimsQuestions, mainsQuestions, newSupportRequests, openSupportRequests, quizAttempts, recentQuizAttempts, demoAttempts, recentDemoAttempts, prelimsTestSeries, mainsTestSeries] = await Promise.all([
+      Test.countDocuments({ isDeleted: { $ne: true }, seriesId: { $in: [null, undefined] } }),
       User.countDocuments({ role: 'student' }),
       Result.aggregate([...withExistingTest(), { $count: 'count' }]),
-      Question.countDocuments(),
-      SupportTicket.countDocuments({ createdAt: { $gte: last24Hours } }),
+      QbankState.findOne().sort({ updatedAt: -1 }).select('state.tests').lean(),
+      Question.countDocuments({}),
+      MainsQuestion.countDocuments({}),
+      SupportTicket.countDocuments({ createdAt: { $gte: since24Hours } }),
       SupportTicket.countDocuments({ status: { $in: ['open', 'in_progress'] } }),
-      QuizSubmission.countDocuments(),
-      QuizSubmission.countDocuments({ submittedAt: { $gte: last24Hours } }),
-      DemoResult.countDocuments(),
-      DemoResult.countDocuments({ submittedAt: { $gte: last24Hours } })
+      QuizSubmission.countDocuments({}),
+      QuizSubmission.countDocuments({ submittedAt: { $gte: since24Hours } }),
+      DemoResult.countDocuments({}),
+      DemoResult.countDocuments({ submittedAt: { $gte: since24Hours } }),
+      TestSeries.countDocuments({ kind: 'pre', isActive: true, status: 'live' }),
+      TestSeries.countDocuments({ kind: 'mains', isActive: true, status: 'live' })
     ]);
     const totalResults = resultCounts[0]?.count || 0;
+    const qbankTests = Array.isArray(qbankState?.state?.tests) ? qbankState.state.tests : [];
+    const visibleQbankTests = qbankTests.filter(test =>
+      test &&
+      !test.deleted &&
+      String(test.status || 'live').toLowerCase() === 'live'
+    );
+    const prelimsTests = visibleQbankTests.filter(test =>
+      String(test.kind || 'PRELIMS').toUpperCase() === 'PRELIMS'
+    ).length;
+    const mainsTests = visibleQbankTests.filter(test =>
+      String(test.kind || '').toUpperCase() === 'MAINS'
+    ).length;
 
     const recentResults = await Result.aggregate([
       ...withExistingTest(),
@@ -137,11 +154,15 @@ class AnalyticsService {
 
     return {
       totalTests,
-      prelimsTests,
-      mainsTests,
       totalStudents,
       totalResults,
-      totalQuestions,
+      prelimsTests,
+      mainsTests,
+      prelimsTestSeries,
+      mainsTestSeries,
+      totalQuestions: prelimsQuestions,
+      prelimsQuestions,
+      mainsQuestions,
       newSupportRequests,
       openSupportRequests,
       quizAttempts,
@@ -180,7 +201,7 @@ class AnalyticsService {
   // Aggregated payload for admin dashboard graphs (avoids sending full tests/results to the client)
   static async getDashboardCharts() {
     const [totalTests, totalStudents, resultCounts] = await Promise.all([
-      Test.countDocuments({ isDeleted: { $ne: true } }),
+      Test.countDocuments({ isDeleted: { $ne: true }, seriesId: { $in: [null, undefined] } }),
       User.countDocuments({ role: 'student' }),
       Result.aggregate([...withExistingTest(), { $count: 'count' }])
     ]);

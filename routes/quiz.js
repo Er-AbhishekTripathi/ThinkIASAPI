@@ -11,7 +11,8 @@ const {
   deleteQuiz,
   toggleQuizActive,
   getQuizSubmissions,
-  getAllQuizSubmissions
+  getAllQuizSubmissions,
+  getQuizSubmissionDetails
 } = require('../controllers/quizController');
 const { auth, studentAuth, adminAuth } = require('../middleware/auth');
 const { apiLimiter } = require('../middleware/rateLimiter');
@@ -21,7 +22,6 @@ const { apiLimiter } = require('../middleware/rateLimiter');
 
 // Public routes (no auth required for users)
 router.get('/admin', auth, adminAuth, getQuizzes);
-router.get('/admin/submissions', auth, adminAuth, getAllQuizSubmissions);
 router.get('/active', getQuizzes);
 router.get('/:id', getQuizById);
 router.post('/:id/submit', submitQuiz); // No studentAuth - anyone can submit
@@ -33,6 +33,8 @@ router.post('/create', auth, adminAuth, createQuiz);
 router.put('/admin/:id', auth, adminAuth, updateQuiz);
 router.delete('/delete/:id', auth, adminAuth, deleteQuiz);
 router.patch('/admin/:id/toggle-active', auth, adminAuth, toggleQuizActive);
+router.get('/admin/submissions', auth, adminAuth, getAllQuizSubmissions);
+router.get('/admin/submissions/:submissionId', auth, adminAuth, getQuizSubmissionDetails);
 router.get('/admin/:id/submissions', auth, adminAuth, getQuizSubmissions);
 
 // Backward compatibility for older clients

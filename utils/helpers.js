@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
-const { JWT, USER_TYPES } = require('../config/constants');
+const { JWT } = require('../config/constants');
+const { DEFAULT_STUDENT_MENUS } = require('./studentMenuCatalog');
+const { buildStudentNav } = require('./studentMenuTree');
 
 const generateToken = (userId) => {
   return jwt.sign({ userId }, JWT.SECRET, { expiresIn: JWT.EXPIRES_IN });
@@ -9,39 +11,110 @@ const generateRefreshToken = (userId) => {
   return jwt.sign({ userId }, JWT.SECRET, { expiresIn: JWT.REFRESH_EXPIRES_IN });
 };
 
-const getMenuItems = (user) => {
+const getMenuItems = (user, configuredOptionalSubjects = []) => {
   const commonItems = [
     { name: 'Dashboard', path: '/dashboard', icon: 'dashboard' }
   ];
 
   const role = user.role;
-  const type = user.type;
-  const prelimsSeriesMenu = { name: 'Prelims Test Series', path: '/prelims-test-series', icon: 'event_note' };
-  const mainsSeriesMenu = { name: 'Mains Test Series', path: '/mains-test-series', icon: 'event_note' };
 
   // Admin menu (no type needed)
   if (role === 'admin') {
     return [
       ...commonItems,
-      { name: 'Manage Tests', path: '/manage-tests', icon: 'settings' },
-      { name: 'Results & Analytics', path: '/admin-results', icon: 'analytics' },
       
+
       {
-        name: 'Quiz Management',
+        name: 'Mentorship Course',
         path: '',
-        icon: 'quiz',
+        icon: 'school',
         children: [
-          { name: 'Tag Management', path: '/tag-master', icon: 'local_offer' },
-          { name: 'Question Bank', path: '/questions-master', icon: 'quiz' }     
+          {
+            name: 'Prelims Examination',
+            path: '',
+            icon: 'quiz',
+            children: [
+              { name: 'Manage Tests', path: '/manage-tests', icon: 'settings' },
+
+              { name: 'Results & Analytics', path: '/admin-results', icon: 'analytics' },
+
+              { name: 'Pre Resources Directory', path: '/directory-master', icon: 'library_books' },
+
+              { name: 'Prelims Meeting', path: '/meeting-admin', icon: 'groups' }
+            ]
+          },
+          {
+            name: 'Mains Section',
+            path: '',
+            icon: 'edit_note',
+            children: [
+              { name: 'Mains Test Series', path: '/mains-test-series', icon: 'description' },
+
+              { name: 'Answer Writing', path: '/answer-writing', icon: 'fact_check' },
+
+              { name: 'Mains Resources Directory', path: '/mains-directory-master', icon: 'library_books' },
+
+              { name: 'Mains Meeting', path: '/mains-meeting-admin', icon: 'groups' }
+            ]
+          }
         ]
       },
+      {
+        name: 'Test Series',
+        path: '',
+        icon: 'edit_note',
+        children: [
+           { name: 'Prelims Test Series', path: '/prelims-test-series', icon: 'description' },
+
+           { name: 'Mains Test Series', path: '/mains-test-series', icon: 'description' }
+           
+         ]
+      },
+
+
+      {
+        name: 'Exam Journey Managment',
+        path: '',
+        icon: 'school',
+        children: [
+           { name: 'Manage Exams', path: '/manage-exams', icon: 'school' },
+
+           { name: 'Manage Programs', path: '/manage-program', icon: 'school' },
+
+           { name: 'Manage Plans', path: '/manage-plans', icon: 'payments' },
+
+            { name: 'Manage Batches', path: '/manage-batches', icon: 'layers' },
+
+            { name: 'Mentorship Plans', path: '/admin-mentorship', icon: 'groups' },
+
+            { name: 'Program FAQs', path: '/program-faqs', icon: 'help' },
+
+            { name: 'Plan Benefits', path: '/support-features', icon: 'support_agent' }
+        ]
+      },
+
+      { name: 'Syllabus Master', path: '/syllabus-master', icon: 'menu_book' },
+
       
+      {
+        name: 'Quiz,DemoTest',
+        path: '',
+        icon: 'language',
+        children: [
+           { name: 'Daily Quiz', path: '/quizzes', icon: 'fact_check' },
+
+           { name: 'Demo Test', path: '/demo-test-admin', icon: 'quiz' }
+        ] 
+      },
+
+       { name: 'Study Module', path: '/study-module', icon: 'fact_check' },  
+
+       { name: 'Free Resource', path: '/free-resource-admin', icon: 'inventory_2' }, 
+
+
      
-     
-      
-      { name: 'Mentorship Master', path: '', icon: 'school', children: [{ name: 'Programs', path: '/manage-program', icon: 'school' }, { name: 'Mentorship Plans', path: '/admin-mentorship', icon: 'groups' }, { name: 'Program FAQs', path: '/program-faqs', icon: 'help' }] },
-      { name: 'Announcement Master', path: '/announcement-master', icon: 'campaign' },
       { name: 'Push Notifications', path: '/notifications', icon: 'notifications' },
+
       { name: 'Live Exam Monitoring', path: '/exam-monitoring', icon: 'videocam' },
       
       
@@ -50,49 +123,26 @@ const getMenuItems = (user) => {
         path: '',
         icon: 'language',
         children: [
-          { name: 'Testimonials', path: '/testimonials', icon: 'format_quote' },
-          { name: 'Plan Benefits', path: '/support-features', icon: 'support_agent' },
-          { name: 'App Settings', path: '/app-settings', icon: 'phone_android' },
-          { name: 'Manage Plans', path: '/manage-plans', icon: 'payments' },
-          //{ name: 'Careers', path: '/careers', icon: 'work' },
-          { name: 'Website Quiz', path: '/quizzes', icon: 'fact_check' },
-          { name: 'Simple News', path: '/simple-news-admin', icon: 'newspaper' },
-          { name: 'Manage Program', path: '/manage-program', icon: 'fact_check' },
-          { name: 'Manage FAQs', path: '/program-faqs', icon: 'help' },
-          { name: 'Syllabus Master', path: '/syllabus-master', icon: 'menu_book' },
-           { name: 'Free Resource', path: '/free-resource-admin', icon: 'inventory_2' }    
+           { name: 'Manage Announcement', path: '/announcement-master', icon: 'campaign' },
+
+           { name: 'Manage News', path: '/simple-news-admin', icon: 'newspaper' },
+
+           { name: 'Live Content', path: '/live-content-admin', icon: 'live_tv' },
+
+           { name: 'Testimonials', path: '/testimonials', icon: 'format_quote' },
+          
+           { name: 'Manage Coupon', path: '/manage-coupon', icon: 'fact_check' },
+
+           { name: 'App Settings', path: '/app-settings', icon: 'phone_android' },
+          
+           { name: 'Careers', path: '/careers', icon: 'work' },
+
+           { name: 'Student Menu', path: '/student-menu', icon: 'menu' }
+             
         ] 
       },
-       {
-        name: 'Prelims Section',
-        path: '',
-        icon: 'quiz',
-        children: [
-          { name: 'Prelims Test Series', path: '/prelims-test-series', icon: 'description' },
-           { name: 'Prelims Meeting', path: '/meeting-admin', icon: 'groups' },
-           { name: 'Pre Resources Directory', path: '/directory-master', icon: 'library_books' }
-        ]
-      },
-      {
-        name: 'Mains Section',
-        path: '',
-        icon: 'edit_note',
-        children: [
-           { name: 'Mains Test Series', path: '/mains-test-series', icon: 'description' },
-           { name: 'Manage Answer Writing', path: '/answer-writing', icon: 'fact_check' },
-           { name: 'Mains Meeting', path: '/mains-meeting-admin', icon: 'groups' },
-           { name: 'Mains Resources Directory', path: '/mains-directory-master', icon: 'library_books' }
-          ]
-      },
      
       
-      { name: 'Live Content', path: '/live-content-admin', icon: 'live_tv' },
-      { name: 'Demo Test', path: '/demo-test-admin', icon: 'quiz' },
-      
-      { name: 'Manage Coupon', path: '/manage-coupon', icon: 'fact_check' },
-      { name: 'Study Module', path: '/study-module', icon: 'fact_check' },
-
-     
       
       { name: 'Live Tests', path: '/live-test', icon: 'description' },
      
@@ -102,76 +152,8 @@ const getMenuItems = (user) => {
     ];
   }
 
-  // Student menus based on type
   if (role === 'student') {
-    switch (type) {
-      case USER_TYPES.FRESH:
-        return [
-          ...commonItems,
-          { name: 'Demo Test', path: '/demo-tests', icon: 'assignment' },
-          { name: 'Support Tickets', path: '/support-tickets', icon: 'support' },
-        ];
-
-      case USER_TYPES.PRE:
-        return [
-          ...commonItems,
-          prelimsSeriesMenu,
-          { name: 'Prelims', path: '', icon: 'quiz', children: [
-            { name: 'Prelims Tests', path: '/prelims-tests', icon: 'quiz' },
-            { name: 'Prelims Results', path: '/prelims-results', icon: 'assignment' },
-            { name: 'Resources', path: '/pre-materials', icon: 'library_books' },
-            { name: 'Mentorship Sessions', path: '/pre-session', icon: 'groups' }
-          ] },
-          { name: 'Support Tickets', path: '/support-tickets', icon: 'support' },
-
-
-          // { name: 'Test History', path: '/test-history', icon: 'history' },
-          // { name: 'Current Affairs', path: '/current-affairs', icon: 'article' }
-        ];
-
-      case USER_TYPES.MAINS:
-        return [
-          ...commonItems,
-          mainsSeriesMenu,
-          { name: 'Mains', path: '', icon: 'edit_note', children: [
-            { name: 'Daily Answer Writing', path: '/student-answer-writing', icon: 'description' },
-            { name: 'DAW Evaluation', path: '/mains-results', icon: 'assignment' },
-            { name: 'Study Materials', path: '/mains-materials', icon: 'library_books' },
-            { name: 'Mentorship Sessions', path: '/mains-session', icon: 'groups' },
-            { name: 'Live Tests', path: '/live-test', icon: 'description' }
-          ] },
-          { name: 'Support Tickets', path: '/support-tickets', icon: 'support' },
-
-          // { name: 'Answer Writing', path: '/answer-writing', icon: 'edit_note' },
-          // { name: 'Test History', path: '/test-history', icon: 'history' },
-          // { name: 'Essay Practice', path: '/essay-practice', icon: 'create' },
-          // { name: 'Optional Subject', path: '/optional', icon: 'menu_book' }
-        ];
-
-      case USER_TYPES.COMBO:
-        return [
-          ...commonItems,
-          prelimsSeriesMenu,
-          mainsSeriesMenu,
-          { name: 'Prelims', path: '', icon: 'quiz', children: [
-            { name: 'Prelims Tests', path: '/prelims-tests', icon: 'quiz' },
-            { name: 'Prelims Results', path: '/prelims-results', icon: 'assignment' },
-            { name: 'Resources', path: '/pre-materials', icon: 'library_books' },
-            { name: 'Mentorship Sessions', path: '/pre-session', icon: 'groups' }
-          ] },
-          { name: 'Mains', path: '', icon: 'edit_note', children: [
-            { name: 'Daily Answer Writing', path: '/student-answer-writing', icon: 'description' },
-            { name: 'DAW Evaluation', path: '/mains-results', icon: 'assignment' },
-            { name: 'Study Materials', path: '/mains-materials', icon: 'library_books' },
-            { name: 'Mentorship Sessions', path: '/mains-session', icon: 'groups' },
-            { name: 'Live Tests', path: '/live-test', icon: 'description' }
-          ] },
-          { name: 'Support Tickets', path: '/support-tickets', icon: 'support' }
-        ];
-
-      default:
-        return commonItems;
-    }
+    return buildStudentNav(DEFAULT_STUDENT_MENUS, user, configuredOptionalSubjects);
   }
 
   return commonItems;
@@ -234,7 +216,25 @@ const formatTestForStudent = (test) => ({
   totalQuestions: test.questions.length,
   totalMarks: test.totalMarks, // Use the virtual property
   status: test.status,
-  introPage: test.introPage
+  introPage: test.introPage,
+  introPageHi: test.introPageHi,
+  introFontSize: test.introFontSize,
+  examName: test.examName || '',
+  paper: test.paper || '',
+  subject: test.subject || '',
+  qbankKind: test.qbankKind,
+  optionalSubject: test.optionalSubject,
+  questionPaperPDF: test.questionPaperPDF || '',
+  questionPaperPDFHi: test.questionPaperPDFHi || '',
+  questionUids: Array.isArray(test.questionUids) ? test.questionUids : [],
+  questions: (Array.isArray(test.questions) ? test.questions : []).map((question) => {
+    const text = question?.question || {};
+    return {
+      uid: question.uid,
+      questionText: text.english || question.en || '',
+      questionTextHi: text.hindi || question.hi || ''
+    };
+  })
 });
 
 module.exports = {

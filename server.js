@@ -18,12 +18,9 @@ const connectDB = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { requestLogger } = require('./utils/logger');
 const initializeAdmin = require('./utils/initializeAdmin');
+const { closeExpiredTestSeries } = require('./services/testSeriesLifecycle');
 
 const app = express();
-
-// Connect to MongoDB
-connectDB();
-
 
 // const cors = require('cors');
 
@@ -52,7 +49,14 @@ connectDB();
 
 // app.options('*', cors());
 
-app.use(cors());
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, origin || true);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 
 app.use(express.json({limit: '10mb'})); // Increase limit for file uploads
 app.use(express.urlencoded({ extended: true }));
@@ -72,6 +76,8 @@ app.use('/api/results', require('./routes/results'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/payments', require('./routes/payments'));
 app.use('/api/plans', require('./routes/plans'));
+app.use('/api/exams', require('./routes/exams'));
+app.use('/api/program-stages', require('./routes/programStages'));
 app.use('/api/prelims-ts', require('./routes/testSeries')('pre'));
 app.use('/api/mains-ts', require('./routes/testSeries')('mains'));
 app.use('/api/jobs', require('./routes/job'));
@@ -79,6 +85,8 @@ app.use('/api', require('./routes/application'));
 // Add this to your server.js file
 app.use('/api/syllabus', require('./routes/syllabus'));
 app.use('/api/tags', require('./routes/tags'));
+app.use('/api/mains-tags', require('./routes/mainsTags'));
+app.use('/api/mains-questions', require('./routes/mainsQuestions'));
 
 app.use('/api/testimonials', require('./routes/testimonial'));
 app.use('/api/support-features', require('./routes/supportFeature'));
@@ -86,6 +94,7 @@ app.use('/api/support-tickets', require('./routes/supportTickets'));
 
 // Add this to your server.js routes
 app.use('/api/questions', require('./routes/questions'));
+app.use('/api/qbank', require('./routes/qbank'));
 
 app.use('/api/pdf', require('./routes/pdf'));
 app.use('/api/directories', require('./routes/directory')); // Added directory routes
@@ -118,6 +127,7 @@ app.use('/api/demoResults', require('./routes/demoResults'));
 app.use('/api/quizzes', require('./routes/quiz'));
 // Add this with your other route declarations
 app.use('/api/program-faqs', require('./routes/programFaqs'));
+app.use('/api/student-menus', require('./routes/studentMenus'));
 app.use('/api/programs', require('./routes/programs'));
 
 // Add this with your other routes
@@ -167,10 +177,35 @@ const PORT = process.env.PORT || 5000;
 
 
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on port ${PORT}`);
-  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-  
-  // Initialize admin user
-  initializeAdmin();
+const startServer = async () => {
+  await connectDB();
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+
+    initializeAdmin();
+
+    let closingExpiredSeries = false;
+    const closeExpiredSeries = async () => {
+      if (closingExpiredSeries) return;
+      closingExpiredSeries = true;
+      try {
+        const closedCount = await closeExpiredTestSeries();
+        if (closedCount) console.log(`Closed ${closedCount} expired test series.`);
+      } catch (error) {
+        console.error('Unable to close expired test series:', error.message);
+      } finally {
+        closingExpiredSeries = false;
+      }
+    };
+    closeExpiredSeries();
+    const expiryTimer = setInterval(closeExpiredSeries, 60_000);
+    expiryTimer.unref();
+  });
+};
+
+startServer().catch((error) => {
+  console.error('Unable to start API server:', error);
+  process.exitCode = 1;
 });

@@ -1,6 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const {
+    getCategories,
+    getPublicCategories,
+    createCategory,
+    deleteCategory,
     createFolder,
     createFile,
     getDirectoryTree,
@@ -13,6 +17,11 @@ const { auth, adminAuth } = require('../middleware/auth');
 
 
 // All routes require admin access
+router.get('/categories', auth, adminAuth, getCategories);
+router.post('/categories', auth, adminAuth, createCategory);
+router.delete('/categories/:id', auth, adminAuth, deleteCategory);
+router.get('/public/categories', getPublicCategories);
+
 router.post('/folders', auth, adminAuth, createFolder);
 router.post('/files', auth, adminAuth, createFile);
 

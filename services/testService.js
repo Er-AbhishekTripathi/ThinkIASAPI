@@ -1,8 +1,52 @@
 const Test = require('../models/Test');
 const Result = require('../models/Result');
 const Question = require('../models/Question');
+const QbankState = require('../models/QbankState');
+const TestSeries = require('../models/TestSeries');
+const { mainsPaperQuery } = require('../utils/paperScope');
 
 class TestService {
+  static async getQbankTestVisibility() {
+    const savedState = await QbankState.findOne().sort({ updatedAt: -1 }).select('state.tests').lean();
+    const tests = savedState?.state?.tests;
+    if (!Array.isArray(tests)) return new Map();
+
+    return new Map(tests.map(test => {
+      const key = String(test._id || test.id || test.key || '');
+      return [key, String(test.status || 'live').toLowerCase() === 'live'];
+    }).filter(([key]) => key));
+  }
+
+  static async isStudentTestVisible(test, userId) {
+    const isEssay = /^essay$/i.test(String(test.paper || '')) || /^essay$/i.test(String(test.subject || ''));
+    if (!test?.isActive) return false;
+    if (!isEssay && (!Array.isArray(test.questionUids) || test.questionUids.length === 0)) return false;
+    if (test.seriesId) {
+      const series = await TestSeries.findById(test.seriesId).select('status isActive').lean();
+      if (!series) return false;
+      if (!series.isActive || series.status !== 'live') {
+        if (!userId) return false;
+        const ExamReopen = require('../models/ExamReopen');
+        const reopen = await ExamReopen.exists({ test: test._id, user: userId, until: { $gte: new Date() } });
+        if (!reopen) return false;
+      }
+    }
+    if (!test.qbankKey) return true;
+
+    const visibility = await this.getQbankTestVisibility();
+    return visibility.get(String(test.qbankKey)) === true;
+  }
+
+  static async filterVisibleStudentTests(tests) {
+    const visibility = await this.getQbankTestVisibility();
+    return tests.filter(test => {
+      const isEssay = /^essay$/i.test(String(test.paper || '')) || /^essay$/i.test(String(test.subject || ''));
+      const hasQuestions = Array.isArray(test.questionUids) && test.questionUids.length > 0;
+      if (!isEssay && !hasQuestions) return false;
+      return !test.qbankKey || visibility.get(String(test.qbankKey)) === true;
+    });
+  }
+
   static async createTest(testData) {
   // Validate endTime is after startTime
   if (testData.startTime && testData.endTime) {
@@ -33,7 +77,7 @@ class TestService {
     const query = Test.findById(testId);
     
     if (options.populateCreator) {
-      query.populate('createdBy', 'fullName email profileImage');
+      query.populate('createdBy', 'fullName email');
     }
     
     if (options.populateQuestions) {
@@ -57,6 +101,11 @@ class TestService {
   const reopenIds = new Set(reopens.map(item => String(item.test)));
   const tests = await Test.find({
     isActive: true,
+    qbankKind: { $ne: 'mains' },
+    $or: [
+      { qbankKind: 'pre' },
+      { qbankKind: { $exists: false } }
+    ],
     $and: [
       { $or: [{ endTime: { $gt: now } }, { _id: { $in: reopens.map(item => item.test) } }] },
       { $or: [{ seriesId: null }, { seriesId: { $exists: false } }] }
@@ -70,7 +119,8 @@ class TestService {
     .sort({ startTime: 1 })
     .exec();
 
-  return tests.filter(test => new Date(test.endTime) > now || reopenIds.has(String(test._id)));
+  const visibleTests = await this.filterVisibleStudentTests(tests);
+  return visibleTests.filter(test => new Date(test.endTime) > now || reopenIds.has(String(test._id)));
 }
 
   static async getTestWithValidation(testId, userId, userRole) {
@@ -161,11 +211,8 @@ class TestService {
       .sort({ createdAt: -1 });
   }
 
-  static async getAllTestsForAdmin(seriesKind) {
-    const filter = seriesKind
-      ? { seriesKind, isDeleted: { $ne: true } }
-      : { isActive: true, seriesId: { $in: [null, undefined] } };
-    return await Test.find(filter)
+  static async getAllActiveTests() {
+    return await Test.find({ isActive: true, seriesId: { $in: [null, undefined] } })
       .populate({
         path: 'questions',
         select: '_id question.english uid',
@@ -184,8 +231,38 @@ class TestService {
           select: 'tag'
         }
       })
-      .populate('createdBy', 'fullName email profileImage')
+      .populate('createdBy', 'fullName email')
       .exec();
+  }
+
+  static async getAvailableMainsTestsForStudent(userId, optionalSubject = '', includeOptionalSubjects = false, paper = '') {
+      const now = new Date();
+      const ExamReopen = require('../models/ExamReopen');
+      const reopens = userId ? await ExamReopen.find({ user: userId, until: { $gte: now } }).select('test') : [];
+      const subjectFilter = optionalSubject
+        ? { optionalSubject }
+        : includeOptionalSubjects
+          ? {}
+          : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
+      const paperFilter = mainsPaperQuery(paper);
+      const tests = await Test.find({
+        isActive: true,
+        qbankKind: 'mains',
+        ...subjectFilter,
+        ...paperFilter,
+        $and: [
+          { $or: [{ endTime: { $gt: now } }, { _id: { $in: reopens.map(item => item.test) } }] },
+          { $or: [{ seriesId: null }, { seriesId: { $exists: false } }] }
+        ]
+      })
+        .populate({
+          path: 'questions',
+          select: '_id question uid',
+          match: { isActive: true }
+        })
+        .sort({ startTime: 1 })
+        .exec();
+      return this.filterVisibleStudentTests(tests);
   }
 }
 

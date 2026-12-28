@@ -11,6 +11,21 @@ const testSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  subject: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  optionalSubject: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  paper: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   startTime: {
     type: Date,
     required: true,
@@ -57,6 +72,26 @@ const testSchema = new mongoose.Schema({
     trim: true,
     default: ''
   },
+  introPageHi: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  questionPaperPDF: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  questionPaperPDFHi: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  introFontSize: {
+    type: Number,
+    enum: [14, 16, 18, 20, 22, 24, 28],
+    default: 18
+  },
   isActive: {
     type: Boolean,
     default: true,
@@ -69,7 +104,12 @@ const testSchema = new mongoose.Schema({
   },
   seriesId: { type: mongoose.Schema.Types.ObjectId, ref: 'TestSeries', default: null, index: true },
   seriesKind: { type: String, enum: ['pre', 'mains'] },
-  slotId: { type: mongoose.Schema.Types.ObjectId, default: null }
+  slotId: { type: mongoose.Schema.Types.ObjectId, default: null },
+  qbankKey: { type: String, default: null, index: true },
+  qbankKind: { type: String, enum: ['pre', 'mains'], default: 'pre', index: true },
+  examName: { type: String, trim: true, default: '' },
+  paper: { type: String, trim: true, default: '' },
+  subject: { type: String, trim: true, default: '' }
 }, {
   timestamps: true,
   toJSON: { virtuals: true },

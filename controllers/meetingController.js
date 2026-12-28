@@ -1,5 +1,6 @@
 const Meeting = require('../models/Meeting');
 const { canAccessPlan } = require('../utils/planAccess');
+const { CONTENT_SCOPES, normalizeContentScope, planForScope } = require('../utils/contentScope');
 
 // Create new meeting
 const createMeeting = async (req, res) => {
@@ -31,7 +32,7 @@ const createMeeting = async (req, res) => {
     }
 
     // Create meeting
-    const audience = req.body.audience === 'mains' ? 'mains' : 'pre';
+    const audience = normalizeContentScope(req.body.audience, 'pre');
     const meeting = new Meeting({
       title: title.trim(),
       description: (description || '').trim(),
@@ -66,7 +67,9 @@ const getAdminMeetings = async (req, res) => {
     const now = new Date();
 
     // Get all meetings created by this admin
-    const audienceFilter = req.query.audience === 'mains' ? { audience: 'mains' } : req.query.audience === 'pre' ? { audience: 'pre' } : {};
+    const audienceFilter = CONTENT_SCOPES.includes(req.query.audience)
+      ? { audience: req.query.audience }
+      : {};
     const meetings = await Meeting.find({ createdBy: userId, ...audienceFilter })
       .sort({ meetingDate: 1 });
 
@@ -166,7 +169,7 @@ const updateMeeting = async (req, res) => {
         meeting.duration = parseInt(duration);
       }
       if (meetingLink) meeting.meetingLink = meetingLink.trim();
-      if (audience === 'pre' || audience === 'mains') meeting.audience = audience;
+      if (CONTENT_SCOPES.includes(audience)) meeting.audience = audience;
     }
 
     await meeting.save();
@@ -222,24 +225,22 @@ const getStudentMeetings = async (req, res) => {
     const now = new Date();
 
     // Get all meetings (students can see all admin-created meetings)
-    const audience = req.query.audience === 'mains' ? 'mains' : req.query.audience === 'pre' ? 'pre' : null;
+    const audience = CONTENT_SCOPES.includes(req.query.audience) ? req.query.audience : null;
     const filter = { status: { $ne: 'cancelled' } };
     if (req.user.role === 'student') {
       const requested = audience || (req.user.type === 'mains' ? 'mains' : req.user.type === 'combo' ? null : 'pre');
-      if (requested && !canAccessPlan(req.user.type, requested)) {
+      if (requested && !canAccessPlan(req.user.type, planForScope(requested))) {
         return res.status(403).json({
           success: false,
-          message: requested === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.'
+          message: planForScope(requested) === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.'
         });
       }
-      if (requested === 'mains') filter.audience = 'mains';
-      if (requested === 'pre') filter.audience = 'pre';
-    } else {
-      if (audience === 'mains') filter.audience = 'mains';
-      if (audience === 'pre') filter.audience = 'pre';
+      if (requested) filter.audience = requested;
+    } else if (audience) {
+      filter.audience = audience;
     }
     const meetings = await Meeting.find(filter)
-      .populate('createdBy', 'name email profileImage')
+      .populate('createdBy', 'name email')
       .sort({ meetingDate: 1 });
 
     // Separate into upcoming and completed based on current time

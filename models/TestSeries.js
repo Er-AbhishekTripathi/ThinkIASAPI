@@ -1,12 +1,15 @@
 const mongoose = require('mongoose');
 const schema = new mongoose.Schema({
   kind: { type: String, enum: ['pre', 'mains'], required: true, index: true },
+  subject: { type: String, trim: true, default: '' },
+  optionalSubject: { type: String, trim: true, default: '' },
   name: { type: String, required: true, trim: true }, nameHi: { type: String, default: '' },
   description: { type: String, required: true }, descriptionHi: { type: String, default: '' },
   intro: { type: String, default: '', maxlength: 20000 }, introHi: { type: String, default: '', maxlength: 20000 },
   startDate: { type: Date, required: true }, endDate: { type: Date, required: true },
   testDates: [{ date: { type: Date, required: true }, time: { type: String, default: '09:00', match: /^([01]\d|2[0-3]):[0-5]\d$/ }, duration: { type: Number, min: 1, max: 1440, required: true } }],
   isActive: { type: Boolean, default: true },
+  status: { type: String, enum: ['draft', 'scheduled', 'live', 'completed'], default: 'live' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
 }, { timestamps: true });
 schema.pre('validate', function(next) {

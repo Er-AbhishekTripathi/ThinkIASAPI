@@ -209,9 +209,23 @@ const getQuizSubmissions = async (req, res) => {
 
 const getAllQuizSubmissions = async (req, res) => {
   try {
-    res.json(await QuizService.getAllQuizSubmissions());
+    const submissions = await QuizService.getAllQuizSubmissions();
+    res.json(submissions);
   } catch (error) {
-    handleError(res, error, 'Failed to get quiz submissions');
+    handleError(res, error, 'Failed to get all quiz submissions');
+  }
+};
+
+const getQuizSubmissionDetails = async (req, res) => {
+  try {
+    const submission = await QuizService.getQuizSubmissionById(req.params.submissionId);
+    if (!submission) {
+      return res.status(404).json({ message: 'Quiz submission not found' });
+    }
+
+    res.json(submission);
+  } catch (error) {
+    handleError(res, error, 'Failed to get quiz submission details');
   }
 };
 
@@ -227,5 +241,6 @@ module.exports = {
   getQuizLeaderboard,
   checkQuizAvailability,
   getQuizSubmissions,
-  getAllQuizSubmissions
+  getAllQuizSubmissions,
+  getQuizSubmissionDetails
 };

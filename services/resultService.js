@@ -127,7 +127,7 @@ class ResultService {
 
   static async getStudentResults(studentId) {
     return await Result.find({ student: studentId })
-      .populate('test', 'title startTime duration marksPerQuestion negativeMarks videoLink')
+      .populate('test', 'title startTime duration marksPerQuestion negativeMarks videoLink paper subject optionalSubject qbankKind')
       .sort({ submittedAt: -1 });
   }
 
@@ -135,7 +135,7 @@ class ResultService {
 
   static async getTestResults(testId) {
     return await Result.find({ test: testId })
-      .populate('student', 'fullName email profileImage')
+      .populate('student', 'fullName email')
       .sort({ score: -1, submittedAt: 1 });
   }
 
@@ -143,17 +143,17 @@ class ResultService {
   return await Result.findOne({ test: testId, student: studentId })
     .populate({
       path: 'test',
-      select: 'title description startTime duration marksPerQuestion negativeMarks questionUids',
+      select: 'title description startTime duration marksPerQuestion negativeMarks questionUids introPage introPageHi introFontSize',
       populate: {
         path: 'questions',
         select: 'uid question description options correctAnswer tags',
-        populate: {  // This was missing a comma before it
+        populate: {
           path: 'tags',
-          select: 'tag'
+          select: 'tag types category subCategory topic'
         }
       }
     })
-    .populate('student', 'fullName email profileImage');
+    .populate('student', 'fullName email');
 }
 
   static async getStudentResultsForTests(studentId, testIds) {
@@ -167,7 +167,7 @@ class ResultService {
 
   static async calculateStudentRank(testId, studentId) {
     const results = await Result.find({ test: testId })
-      .populate('student', 'fullName email profileImage')
+      .populate('student', 'fullName email')
       .sort({ score: -1, submittedAt: 1 })
       .lean();
 
@@ -204,7 +204,7 @@ class ResultService {
   static async getResultById(resultId) {
     return await Result.findById(resultId)
       .populate('test', 'title questionUids marksPerQuestion negativeMarks')
-      .populate('student', 'fullName email profileImage');
+      .populate('student', 'fullName email');
   }
 }
 

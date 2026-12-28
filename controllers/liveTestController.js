@@ -4,6 +4,13 @@ const LiveTestSubmission = require('../models/LiveTestSubmission');
 const { getPublicR2Url } = require('../config/r2');
 const { publishSystemNotification } = require('../services/firebaseNotificationService');
 
+const getLiveTestScopeFilter = scope => {
+  const normalizedScope = typeof scope === 'string' ? scope.trim().toLowerCase() : '';
+  if (normalizedScope === 'essay') return { subject: 'Essay Paper' };
+  if (normalizedScope === 'mains') return { subject: { $ne: 'Essay Paper' } };
+  return {};
+};
+
 // ============================================
 // ADMIN CONTROLLERS
 // ============================================
@@ -87,7 +94,7 @@ exports.getAllLiveTests = async (req, res) => {
   try {
     const { search, status, fromDate, toDate, page = 1, limit = 50 } = req.query;
     
-    let filter = {};
+    let filter = getLiveTestScopeFilter(req.query.section);
     
     // Search filter
     if (search) {
@@ -320,7 +327,8 @@ exports.submitLiveTestAnswer = async (req, res) => {
 
 exports.getMyParticipations = async (req, res) => {
   try {
-    const data = await LiveTestSubmission.find({ studentId: req.user._id }).populate('testId').sort({ submittedAt: -1 }).lean();
+    const testIds = await LiveTest.find(getLiveTestScopeFilter(req.query.paper)).distinct('_id');
+    const data = await LiveTestSubmission.find({ studentId: req.user._id, testId: { $in: testIds } }).populate('testId').sort({ submittedAt: -1 }).lean();
     res.json({ success: true, data });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -330,7 +338,11 @@ exports.getMyParticipations = async (req, res) => {
 exports.getSubmissions = async (req, res) => {
   try {
     const filter = req.params.id ? { testId: req.params.id } : {};
-    const data = await LiveTestSubmission.find(filter).populate('studentId', 'fullName email profileImage').populate('testId', 'title titleHi').sort({ submittedAt: -1 }).lean();
+    if (!req.params.id && req.query.section) {
+      const testIds = await LiveTest.find(getLiveTestScopeFilter(req.query.section)).distinct('_id');
+      filter.testId = { $in: testIds };
+    }
+    const data = await LiveTestSubmission.find(filter).populate('studentId', 'fullName email').populate('testId', 'title titleHi subject').sort({ submittedAt: -1 }).lean();
     res.json({ success: true, data });
   } catch (error) { res.status(400).json({ success: false, message: error.message }); }
 };
@@ -345,6 +357,7 @@ exports.getAvailableTests = async (req, res) => {
     
     // Get all active tests
     const tests = await LiveTest.find({
+      ...getLiveTestScopeFilter(req.query.paper),
       isActive: true
     }).sort({ startDateTime: 1 });
 

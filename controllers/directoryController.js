@@ -1,11 +1,12 @@
 const Directory = require('../models/Directory');
 const { normalizeMaterialLink } = require('../utils/materialLink');
 const { canAccessPlan } = require('../utils/planAccess');
+const { normalizeContentScope, planForScope } = require('../utils/contentScope');
 
-const normalizeSection = (value) => (value === 'mains' ? 'mains' : 'pre');
-const sectionFilter = (section) => (section === 'mains'
-  ? { section: 'mains' }
-  : { $or: [{ section: 'pre' }, { section: { $exists: false } }, { section: null }] });
+const normalizeSection = (value) => normalizeContentScope(value, 'pre');
+const sectionFilter = (section) => (section === 'pre'
+  ? { $or: [{ section: 'pre' }, { section: { $exists: false } }, { section: null }] }
+  : { section });
 const resolveSection = (req, parent) => {
   if (parent?.section) return normalizeSection(parent.section);
   return normalizeSection(req.body.section || req.query.section);
@@ -199,10 +200,10 @@ const getDirectoryTree = async (req, res) => {
     const userId = req.user._id;
     const { parentId } = req.query;
     const section = normalizeSection(req.query.section);
-    if (req.user.role === 'student' && !canAccessPlan(req.user.type, section)) {
+    if (req.user.role === 'student' && !canAccessPlan(req.user.type, planForScope(section))) {
       return res.status(403).json({
         success: false,
-        message: section === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.'
+        message: planForScope(section) === 'mains' ? 'An active Mains plan is required.' : 'An active Prelims plan is required.'
       });
     }
 

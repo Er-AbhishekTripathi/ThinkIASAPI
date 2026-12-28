@@ -21,8 +21,8 @@ router.get('/:id', getDemoResultById);
 
 // Admin routes
 router.get('/admin/results', adminAuth, getAllDemoResultsByAdmin);
-router.get('/student/admin/:studentId', adminAuth, getStudentDemoResultsByAdmin);
 router.get('/admin/test/:testId/results', adminAuth, getDemoTestResultsByAdmin);
+router.get('/student/admin/:studentId', adminAuth, getStudentDemoResultsByAdmin);
 router.get('/admin/test/:testId/student/:studentId', adminAuth, getStudentDemoTestResultByAdmin);
 
 module.exports = router;

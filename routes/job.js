@@ -14,7 +14,6 @@ const { auth: protect, adminAuth: admin } = require('../middleware/auth');
 
 // Public routes
 router.get('/', getActiveJobs);
-router.get('/:id', getJobById);
 
 // Admin routes (using your auth middleware)
 router.post('/', protect, admin, createJob);
@@ -23,5 +22,7 @@ router.put('/:id', protect, admin, updateJob);
 router.patch('/:id/require-video', protect, admin, toggleVideoRequirement);
 router.patch('/:id/toggle', protect, admin, toggleJobStatus);
 router.delete('/:id', protect, admin, deleteJob);
+
+router.get('/:id', getJobById);
 
 module.exports = router;

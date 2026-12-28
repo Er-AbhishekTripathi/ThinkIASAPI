@@ -1,6 +1,6 @@
 const DemoResultService = require('../services/demoResultService');
-const DemoTest = require('../models/DemoTest');
 const User = require('../models/User');
+const DemoTest = require('../models/DemoTest');
 const { calculateRanking } = require('../utils/helpers');
 const { handleError } = require('../middleware/errorHandler');
 const messages = require('../utils/messages');
@@ -154,7 +154,7 @@ const getStudentDemoResultsByAdmin = async (req, res) => {
     const student = await User.findOne({ 
       _id: studentId, 
       role: 'student' 
-    }).select('_id fullName email role profileImage');
+    }).select('_id fullName email role');
     
     if (!student) {
       return res.status(404).json({ 
@@ -315,19 +315,28 @@ const getStudentDemoTestResultByAdmin = async (req, res) => {
 
 const getDemoTestResultsByAdmin = async (req, res) => {
   try {
-    const test = await DemoTest.findById(req.params.testId).select('_id title questionUids');
-    if (!test) return res.status(404).json({ success: false, message: 'Demo test not found.' });
-    const results = await DemoResultService.getAdminTestResults(req.params.testId);
+    const test = await DemoTest.findById(req.params.testId)
+      .select('title duration questionUids')
+      .lean();
+
+    if (!test) {
+      return res.status(404).json({ message: 'Demo test not found' });
+    }
+
+    const results = await DemoResultService.getTestResults(req.params.testId);
     res.json({ test, results });
   } catch (error) {
+    console.error('Get demo test results by admin error:', error);
     handleError(res, error, messages.en.serverError);
   }
 };
 
 const getAllDemoResultsByAdmin = async (req, res) => {
   try {
-    res.json(await DemoResultService.getAllAdminResults());
+    const results = await DemoResultService.getAllResults();
+    res.json(results);
   } catch (error) {
+    console.error('Get all demo results by admin error:', error);
     handleError(res, error, messages.en.serverError);
   }
 };

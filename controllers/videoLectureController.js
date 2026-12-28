@@ -15,7 +15,7 @@ const createFolder = async (req, res) => {
 
     const validCategories = [
       'gs1-videos', 'gs2-videos', 'gs3-videos', 
-      'gs4-videos', 'essay-videos', 'strategy-sessions',
+      'gs4-videos', 'essay-videos', 'qualifying-paper-videos', 'strategy-sessions',
       'current-affairs', 'mock-interviews'
     ];
     
@@ -104,7 +104,7 @@ const createFolder = async (req, res) => {
 const createVideo = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { category, name, parentId, fileLink, description, duration, thumbnail } = req.body;
+    const { category, name, parentId, fileLink, description, duration, thumbnail, language } = req.body;
 
     if (!category || !name || !fileLink) {
       return res.status(400).json({ 
@@ -115,7 +115,7 @@ const createVideo = async (req, res) => {
 
     const validCategories = [
       'gs1-videos', 'gs2-videos', 'gs3-videos', 
-      'gs4-videos', 'essay-videos', 'strategy-sessions',
+      'gs4-videos', 'essay-videos', 'qualifying-paper-videos', 'strategy-sessions',
       'current-affairs', 'mock-interviews'
     ];
     
@@ -201,6 +201,7 @@ const createVideo = async (req, res) => {
       duration: duration || '',
       thumbnail: thumbnail || '',
       fileType,
+      language: ['en', 'hi', 'both'].includes(language) ? language : 'both',
       createdBy: userId
     });
 
@@ -229,7 +230,7 @@ const getDirectoryTree = async (req, res) => {
 
     const validCategories = [
       'gs1-videos', 'gs2-videos', 'gs3-videos', 
-      'gs4-videos', 'essay-videos', 'strategy-sessions',
+      'gs4-videos', 'essay-videos', 'qualifying-paper-videos', 'strategy-sessions',
       'current-affairs', 'mock-interviews'
     ];
     
@@ -263,7 +264,7 @@ const updateVideo = async (req, res) => {
   try {
     const userId = req.user._id;
     const { id } = req.params;
-    const { name, fileLink, description, duration, thumbnail } = req.body;
+    const { name, fileLink, description, duration, thumbnail, language } = req.body;
 
     const video = await VideoLecture.findOne({
       _id: id,
@@ -333,6 +334,10 @@ const updateVideo = async (req, res) => {
 
     if (thumbnail !== undefined) {
       video.thumbnail = thumbnail;
+    }
+
+    if (['en', 'hi', 'both'].includes(language)) {
+      video.language = language;
     }
 
     await video.save();
@@ -467,11 +472,11 @@ const deleteItem = async (req, res) => {
 const getPublicDirectoryTree = async (req, res) => {
   try {
     const { category } = req.params;
-    const { parentId } = req.query;
+    const { parentId, lang } = req.query;
 
     const validCategories = [
       'gs1-videos', 'gs2-videos', 'gs3-videos', 
-      'gs4-videos', 'essay-videos', 'strategy-sessions',
+      'gs4-videos', 'essay-videos', 'qualifying-paper-videos', 'strategy-sessions',
       'current-affairs', 'mock-interviews'
     ];
     
@@ -482,7 +487,7 @@ const getPublicDirectoryTree = async (req, res) => {
       });
     }
 
-    const tree = await VideoLecture.getPublicTreeByCategory(category, parentId);
+    const tree = await VideoLecture.getPublicTreeByCategory(category, parentId, lang === 'hi' ? 'hi' : 'en');
 
     res.json({
       success: true,
@@ -511,6 +516,7 @@ const getVideoCategories = async (req, res) => {
       { value: 'gs3-videos', label: 'GS Papers 3 Videos' },
       { value: 'gs4-videos', label: 'GS Papers 4 Videos' },
       { value: 'essay-videos', label: 'Essay Writing Videos' },
+      { value: 'qualifying-paper-videos', label: 'Qualifying Paper Videos' },
       { value: 'strategy-sessions', label: 'Strategy Sessions' },
       { value: 'current-affairs', label: 'Current Affairs' },
       { value: 'mock-interviews', label: 'Mock Interviews' }

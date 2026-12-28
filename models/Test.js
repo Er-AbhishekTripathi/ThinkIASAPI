@@ -21,6 +21,11 @@ const testSchema = new mongoose.Schema({
     trim: true,
     default: ''
   },
+  paper: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   startTime: {
     type: Date,
     required: true,

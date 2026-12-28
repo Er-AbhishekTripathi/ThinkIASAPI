@@ -34,7 +34,7 @@ const meetingSchema = new mongoose.Schema({
   },
   audience: {
     type: String,
-    enum: ['pre', 'mains', 'essay'],
+    enum: ['pre', 'mains', 'essay', 'qualifying', 'optional'],
     default: 'pre',
     index: true
   },

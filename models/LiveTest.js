@@ -31,7 +31,12 @@ const liveTestSchema = new mongoose.Schema({
   subject: {
     type: String,
     required: true,
-    enum: ['GS Paper I', 'GS Paper II', 'GS Paper III', 'GS Paper IV', 'Essay Paper', 'Optional Paper', 'Compulsory Paper']
+    enum: ['GS Paper I', 'GS Paper II', 'GS Paper III', 'GS Paper IV', 'Essay Paper', 'Optional Paper', 'Compulsory Paper', 'Prelims GS']
+  },
+  section: {
+    type: String,
+    enum: ['pre', 'mains', 'essay', 'qualifying', 'optional'],
+    index: true
   },
   description: {
     type: String,

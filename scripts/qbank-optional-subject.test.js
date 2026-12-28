@@ -48,6 +48,7 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
         title: 'Geography Main Test',
         subject: 'Geography',
         optionalSubject: '  Geography  ',
+        paper: ' GS-I ',
         status: 'live',
         start: '2026-12-28T18:00',
         end: '2026-12-30T23:00',
@@ -61,6 +62,8 @@ test('Mains QBank optional-subject metadata reaches the student test response', 
   assert.equal(syncedTest.qbankKind, 'mains');
   assert.equal(syncedTest.subject, 'Geography');
   assert.equal(syncedTest.optionalSubject, 'Geography');
+  assert.equal(syncedTest.paper, 'GS-I');
+  assert.ok(TestModel.schema.path('paper'));
   assert.equal(+syncedTest.endTime, +new Date('2026-12-30T23:00'));
   assert.ok(TestModel.schema.path('subject'));
   assert.ok(TestModel.schema.path('optionalSubject'));
@@ -207,10 +210,12 @@ test('Mains test API defaults to tests without an optional subject and supports 
   assert.deepEqual(prelimsTests.map(item => item.title), ['Question-ready test']);
 
   let requestedSubject;
+  let requestedPaperValue;
   const controller = loadModule('controllers/testController.js', {
     '../services/testService': {
-      getAvailableMainsTestsForStudent: async (_userId, subject) => {
+      getAvailableMainsTestsForStudent: async (_userId, subject, _includeOptional, requestedPaper) => {
         requestedSubject = subject;
+        requestedPaperValue = requestedPaper;
         return [];
       },
       getAvailableTestsForStudent: async () => []
@@ -231,4 +236,12 @@ test('Mains test API defaults to tests without an optional subject and supports 
     { json: () => {} }
   );
   assert.equal(requestedSubject, 'Geography');
+  await controller.getTests(
+    {
+      user: { role: 'student', type: 'mains', _id: 'student-id' },
+      query: { kind: 'mains', paper: ' Essay ' }
+    },
+    { json: () => {} }
+  );
+  assert.equal(requestedPaperValue, 'Essay');
 });

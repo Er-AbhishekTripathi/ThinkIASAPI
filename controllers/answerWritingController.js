@@ -178,7 +178,7 @@ const getAvailableExercises = async (req, res) => {
       isActive: true,
       endDateTime: { $gte: now },
       _id: { $nin: submittedExerciseIds },
-      ...(ANSWER_WRITING_SCOPES.includes(category) ? { category: normalizeAnswerWritingScope(category) } : {})
+      category: normalizeAnswerWritingScope(category, 'mains')
     })
       .select('-createdBy -updatedBy -__v')
       .sort({ order: -1, startDateTime: 1 });
@@ -526,11 +526,11 @@ const submitAnswers = async (req, res) => {
 // @access  Private (Student)
 const getMySubmissions = async (req, res) => {
   try {
-    const { lang = 'en' } = req.query;
+    const { lang = 'en', category } = req.query;
     const { getPresignedUrl } = require('../config/r2');
 
     const submissions = await StudentAnswerSubmission.find({ studentId: req.user._id })
-      .populate('answerWritingId', 'name nameHi description descriptionHi questions questionPaperPDF questionPaperPDFHi modelAnswer startDateTime endDateTime')
+      .populate('answerWritingId', 'name nameHi description descriptionHi questions questionPaperPDF questionPaperPDFHi modelAnswer startDateTime endDateTime category')
       .sort({ submittedAt: -1 });
 
     const data = await Promise.all(submissions.map(async (sub) => {
@@ -580,10 +580,14 @@ const getMySubmissions = async (req, res) => {
       return subObj;
     }));
 
+    const scoped = ANSWER_WRITING_SCOPES.includes(category)
+      ? data.filter(item => (item.answerWritingId?.category || 'mains') === normalizeAnswerWritingScope(category, 'mains'))
+      : data;
+
     res.json({
       success: true,
-      count: data.length,
-      data
+      count: scoped.length,
+      data: scoped
     });
 
   } catch (error) {

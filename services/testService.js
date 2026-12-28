@@ -239,16 +239,12 @@ class TestService {
       const now = new Date();
       const ExamReopen = require('../models/ExamReopen');
       const reopens = userId ? await ExamReopen.find({ user: userId, until: { $gte: now } }).select('test') : [];
-      const requestedPaper = String(paper || '').trim();
-      const optionalPaper = /^optional$/i.test(requestedPaper);
       const subjectFilter = optionalSubject
         ? { optionalSubject }
         : includeOptionalSubjects
           ? {}
-          : optionalPaper
-            ? { optionalSubject: { $exists: true, $nin: ['', null] } }
-            : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
-      const paperFilter = optionalPaper ? {} : mainsPaperQuery(requestedPaper);
+          : { $or: [{ optionalSubject: '' }, { optionalSubject: { $exists: false } }, { optionalSubject: null }] };
+      const paperFilter = mainsPaperQuery(paper);
       const tests = await Test.find({
         isActive: true,
         qbankKind: 'mains',

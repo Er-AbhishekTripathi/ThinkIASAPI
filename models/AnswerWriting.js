@@ -18,7 +18,7 @@ const questionSchema = new mongoose.Schema({
 const answerWritingSchema = new mongoose.Schema({
   category: {
     type: String,
-    enum: ['pre', 'mains', 'essay', 'qualifying', 'optional'],
+    enum: ['mains', 'essay', 'qualifying', 'optional'],
     default: 'mains',
     index: true
   },

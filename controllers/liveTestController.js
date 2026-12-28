@@ -4,42 +4,11 @@ const LiveTestSubmission = require('../models/LiveTestSubmission');
 const { getPublicR2Url } = require('../config/r2');
 const { publishSystemNotification } = require('../services/firebaseNotificationService');
 
-const mapLiveTestSection = scope => {
-  const value = String(scope || '').trim().toLowerCase();
-  if (value === 'essay' || value.includes('essay')) return 'essay';
-  if (value === 'pre' || value === 'prelims' || value.includes('prelims')) return 'pre';
-  if (value === 'qualifying' || value.includes('compulsory') || /paper\s*[ab]/.test(value)) return 'qualifying';
-  if (value === 'optional' || value.includes('optional')) return 'optional';
-  if (value === 'mains' || value.startsWith('gs paper')) return 'mains';
-  return '';
-};
-
-const legacySubjectFilter = section => {
-  if (section === 'essay') return { subject: 'Essay Paper' };
-  if (section === 'pre') return { subject: 'Prelims GS' };
-  if (section === 'qualifying') return { subject: 'Compulsory Paper' };
-  if (section === 'optional') return { subject: 'Optional Paper' };
-  if (section === 'mains') return { subject: { $regex: '^GS Paper' } };
-  return {};
-};
-
 const getLiveTestScopeFilter = scope => {
-  const section = mapLiveTestSection(scope);
-  if (!section) return {};
-  return {
-    $or: [
-      { section },
-      { $and: [{ $or: [{ section: { $exists: false } }, { section: null }] }, legacySubjectFilter(section)] }
-    ]
-  };
-};
-
-const subjectForSection = section => {
-  if (section === 'essay') return 'Essay Paper';
-  if (section === 'pre') return 'Prelims GS';
-  if (section === 'qualifying') return 'Compulsory Paper';
-  if (section === 'optional') return 'Optional Paper';
-  return 'GS Paper I';
+  const normalizedScope = typeof scope === 'string' ? scope.trim().toLowerCase() : '';
+  if (normalizedScope === 'essay') return { subject: 'Essay Paper' };
+  if (normalizedScope === 'mains') return { subject: { $ne: 'Essay Paper' } };
+  return {};
 };
 
 // ============================================
@@ -76,13 +45,11 @@ exports.createLiveTest = async (req, res) => {
       });
     }
 
-    const section = mapLiveTestSection(req.body.section || subject) || 'mains';
     const liveTest = new LiveTest({
       title,
       titleHi,
       type,
-      subject: section === 'mains' && /^GS Paper/.test(subject) ? subject : subjectForSection(section),
-      section,
+      subject,
       description,
       descriptionHi,
       questionPaperPDF,
@@ -127,21 +94,17 @@ exports.getAllLiveTests = async (req, res) => {
   try {
     const { search, status, fromDate, toDate, page = 1, limit = 50 } = req.query;
     
-    const scopeFilter = getLiveTestScopeFilter(req.query.section);
-    let filter = { ...scopeFilter };
+    let filter = getLiveTestScopeFilter(req.query.section);
     
     // Search filter
     if (search) {
-      const searchFilter = {
-        $or: [
-          { title: { $regex: search, $options: 'i' } },
-          { titleHi: { $regex: search, $options: 'i' } },
-          { description: { $regex: search, $options: 'i' } },
-          { descriptionHi: { $regex: search, $options: 'i' } },
-          { subject: { $regex: search, $options: 'i' } }
-        ]
-      };
-      filter = Object.keys(scopeFilter).length ? { $and: [scopeFilter, searchFilter] } : searchFilter;
+      filter.$or = [
+        { title: { $regex: search, $options: 'i' } },
+        { titleHi: { $regex: search, $options: 'i' } },
+        { description: { $regex: search, $options: 'i' } },
+        { descriptionHi: { $regex: search, $options: 'i' } },
+        { subject: { $regex: search, $options: 'i' } }
+      ];
     }
     
     // Status filter
@@ -226,18 +189,7 @@ exports.getLiveTestById = async (req, res) => {
 exports.updateLiveTest = async (req, res) => {
   try {
     const { id } = req.params;
-    const updateData = { ...req.body };
-    if (updateData.section || updateData.subject) {
-      const section = mapLiveTestSection(updateData.section || updateData.subject);
-      if (section) {
-        updateData.section = section;
-        if (!/^GS Paper/.test(String(updateData.subject || '')) || section !== 'mains') {
-          updateData.subject = section === 'mains' && /^GS Paper/.test(String(updateData.subject || ''))
-            ? updateData.subject
-            : subjectForSection(section);
-        }
-      }
-    }
+    const updateData = req.body;
 
     // Calculate duration if start and end times are provided
     if (updateData.startDateTime && updateData.endDateTime) {

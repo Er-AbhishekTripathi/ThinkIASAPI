@@ -24,6 +24,8 @@ test('mains paper query keeps GS, Essay and Qualifying lists separate', () => {
   assert.ok(general.$nor.some(item => item.paper?.$regex === 'paper\\s*a'));
   assert.equal(mainsPaperQuery('Essay').$or[0].paper.$regex, '^essay$');
   assert.ok(mainsPaperQuery('Paper A (Indian Language)').$or[0].paper.$regex.includes('paper'));
+  assert.ok(mainsPaperQuery('Qualifying').$or.some(item => item.paper?.$regex === 'qualifying'));
+  assert.deepEqual(mainsPaperQuery('Optional').optionalSubject.$nin, ['', null]);
 });
 
 test('hidden and type-filtered menus are omitted', () => {

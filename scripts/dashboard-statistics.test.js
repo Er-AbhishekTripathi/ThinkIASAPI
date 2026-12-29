@@ -15,7 +15,10 @@ test('dashboard counts exclude results linked to deleted tests',async()=>{
   '../models/User':{collection:{name:'users'},countDocuments:async filter=>{assert.deepEqual(filter.role,'student');return 34;}},
   '../models/Question':{countDocuments:async()=>56},
   '../models/MainsQuestion':{countDocuments:async()=>21},
-  '../models/SupportTicket':{countDocuments:async filter=>filter.status?9:2},
+  '../models/SupportTicket':{countDocuments:async filter=>{
+   if(filter.status){assert.equal(filter.status,'open');return 4;}
+   return 2;
+  }},
   '../models/QuizSubmission':{countDocuments:async filter=>filter.submittedAt?2:8},
   '../models/DemoResult':{countDocuments:async filter=>filter.submittedAt?3:7},
   '../models/TestSeries':{countDocuments:async filter=>{
@@ -47,7 +50,7 @@ test('dashboard counts exclude results linked to deleted tests',async()=>{
  assert.equal(stats.prelimsTests,4);assert.equal(stats.mainsTests,5);assert.equal(stats.totalQuestions,56);
  assert.equal(stats.prelimsTestSeries,3);assert.equal(stats.mainsTestSeries,2);
  assert.equal(stats.prelimsQuestions,56);assert.equal(stats.mainsQuestions,21);
- assert.equal(stats.newSupportRequests,2);assert.equal(stats.openSupportRequests,9);
+ assert.equal(stats.newSupportRequests,2);assert.equal(stats.openSupportRequests,4);
  assert.equal(stats.quizAttempts,8);assert.equal(stats.recentQuizAttempts,2);
  assert.equal(stats.demoAttempts,7);assert.equal(stats.recentDemoAttempts,3);
  assert.equal(stats.recentResults[0].studentName,'Student');assert.equal(stats.recentResults[0].testTitle,'Existing test');

@@ -95,7 +95,7 @@ class AnalyticsService {
       Question.countDocuments({}),
       MainsQuestion.countDocuments({}),
       SupportTicket.countDocuments({ createdAt: { $gte: since24Hours } }),
-      SupportTicket.countDocuments({ status: { $in: ['open', 'in_progress'] } }),
+      SupportTicket.countDocuments({ status: 'open' }),
       QuizSubmission.countDocuments({}),
       QuizSubmission.countDocuments({ submittedAt: { $gte: since24Hours } }),
       DemoResult.countDocuments({}),

@@ -131,20 +131,26 @@ test('QBank Suite Hindi options are synchronized to test questions', async t => 
         hi: 'सही संयोजन चुनें',
         options: ['1 and 2', '2 and 3', '3 only', '3 and 4'],
         optionsHi: ['1 और 2', '2 और 3', 'केवल 3', '3 और 4'],
-        correct: 'A'
+        contentType: 'math',
+        formulaLatex: '\\frac{1}{2}',
+        optionFormulas: ['x^2', '', '', ''],
+        correct: 'C'
       }],
       tests: []
     })
   });
 
   assert.equal(response.status, 200);
+  assert.equal(syncedQuestion.contentType, 'math');
+  assert.equal(syncedQuestion.formulaLatex, '\\frac{1}{2}');
+  assert.equal(syncedQuestion.correctAnswer, 2);
   assert.deepEqual(
     JSON.parse(JSON.stringify(syncedQuestion.options)),
     [
-      { english: '1 and 2', hindi: '1 और 2' },
-      { english: '2 and 3', hindi: '2 और 3' },
-      { english: '3 only', hindi: 'केवल 3' },
-      { english: '3 and 4', hindi: '3 और 4' }
+      { english: '1 and 2', hindi: '1 और 2', formulaLatex: 'x^2' },
+      { english: '2 and 3', hindi: '2 और 3', formulaLatex: '' },
+      { english: '3 only', hindi: 'केवल 3', formulaLatex: '' },
+      { english: '3 and 4', hindi: '3 और 4', formulaLatex: '' }
     ]
   );
 });

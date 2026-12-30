@@ -24,6 +24,11 @@ const optionSchema = new mongoose.Schema({
     type: String,
     default: '',
     trim: true
+  },
+  formulaLatex: {
+    type: String,
+    default: '',
+    trim: true
   }
 });
 
@@ -37,6 +42,16 @@ const questionSchema = new mongoose.Schema({
   question: {
     type: multilingualSchema,
     required: true
+  },
+  contentType: {
+    type: String,
+    enum: ['text', 'math'],
+    default: 'text'
+  },
+  formulaLatex: {
+    type: String,
+    default: '',
+    trim: true
   },
   description: {
     type: new mongoose.Schema({ english: { type: String, default: '', trim: true }, hindi: { type: String, default: '', trim: true } }),

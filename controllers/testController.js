@@ -96,9 +96,12 @@ const getTestById = async (req, res) => {
         questions: (test.questions || []).map(q => ({
           uid: q.uid,
           question: q.question,
+          contentType: q.contentType || 'text',
+          formulaLatex: q.formulaLatex || '',
           options: (q.options || []).map(option => ({
             english: option.english || '',
-            hindi: option.hindi || ''
+            hindi: option.hindi || '',
+            formulaLatex: option.formulaLatex || ''
           }))
         }))
       });

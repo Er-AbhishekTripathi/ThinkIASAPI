@@ -83,7 +83,7 @@ class TestService {
     if (options.populateQuestions) {
       query.populate({
         path: 'questions',
-        select: '_id question description options correctAnswer uid tags',
+        select: '_id question description options correctAnswer contentType formulaLatex uid tags',
         populate: {
           path: 'tags',
           select: 'tag'

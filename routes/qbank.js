@@ -6,6 +6,13 @@ const User = require('../models/User');
 
 const router = express.Router();
 
+const correctAnswerIndex = (value) => {
+  const normalized = String(value ?? '').trim().toUpperCase();
+  if (/^[A-D]$/.test(normalized)) return normalized.charCodeAt(0) - 65;
+  const parsed = Number(normalized);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 3 ? parsed : 0;
+};
+
 const questionUid = (value) => {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return '';
@@ -50,13 +57,16 @@ router.get('/questions', async (req, res, next) => {
           subject: question.subject || '',
           paper: question.paper || '',
           kind: question.kind || '',
+          contentType: question.contentType === 'math' ? 'math' : 'text',
+          formulaLatex: String(question.formulaLatex || ''),
           question: { english: String(question.en || ''), hindi: String(question.hi || '') },
           description: { english: String(question.explanation || ''), hindi: '' },
           options: [0, 1, 2, 3].map((index) => ({
             english: String(typeof englishOptions[index] === 'string' ? englishOptions[index] : (englishOptions[index]?.en || '')),
-            hindi: String(typeof hindiOptions[index] === 'string' ? hindiOptions[index] : (hindiOptions[index]?.hi || ''))
+            hindi: String(typeof hindiOptions[index] === 'string' ? hindiOptions[index] : (hindiOptions[index]?.hi || '')),
+            formulaLatex: String(question.optionFormulas?.[index] || '')
           })),
-          correctAnswer: Number(question.correct) || 0,
+          correctAnswer: correctAnswerIndex(question.correct),
           tags: [question.exam, question.subject, question.paper, question.kind].filter(Boolean),
           isActive: true
         };
@@ -100,19 +110,19 @@ router.put('/state', async (req, res, next) => {
         .map((option) => typeof option === 'string' ? option : String(option?.hi || option?.hindi || option || ''));
       const options = [0, 1, 2, 3].map((index) => ({
         english: englishOptions[index] || `Option ${index + 1}`,
-        hindi: hindiOptions[index] || ''
+        hindi: hindiOptions[index] || '',
+        formulaLatex: String(question.optionFormulas?.[index] || '')
       }));
       await Question.findOneAndUpdate(
         { uid: String(question.id) },
         {
           uid: String(question.id),
+          contentType: question.contentType === 'math' ? 'math' : 'text',
+          formulaLatex: String(question.formulaLatex || ''),
           question: { english: String(question.en || `Question ${question.id}`), hindi: String(question.hi || '') },
           description: { english: String(question.explanation || '') , hindi: '' },
           options,
-          correctAnswer: (() => {
-            const parsed = Number(question.correct);
-            return Number.isFinite(parsed) ? Math.max(0, Math.min(3, parsed)) : 0;
-          })(),
+          correctAnswer: correctAnswerIndex(question.correct),
           tags: [],
           isActive: !question.deleted,
           createdBy: admin._id

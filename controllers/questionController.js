@@ -8,6 +8,8 @@ const createQuestions = async (req, res) => {
   try {
     require('../utils/questionImport').validateQuestions(req.body.questions);
     const processedQuestions = req.body.questions.map(question => ({
+      contentType: question.contentType === 'math' ? 'math' : 'text',
+      formulaLatex: question.formulaLatex || '',
       question: {
         english: question.question.english || '',
         hindi: question.question.hindi || ''
@@ -18,7 +20,8 @@ const createQuestions = async (req, res) => {
       },
       options: question.options.map(option => ({
         english: option.english || '',
-        hindi: option.hindi || ''
+        hindi: option.hindi || '',
+        formulaLatex: option.formulaLatex || ''
       })),
       correctAnswer: question.correctAnswer,
       tags: question.tags || [],
@@ -36,6 +39,8 @@ const createQuestions = async (req, res) => {
         description: q.description,
         options: q.options,
         correctAnswer: q.correctAnswer,
+        contentType: q.contentType,
+        formulaLatex: q.formulaLatex,
         tags: q.tags
       }))
     });
@@ -182,6 +187,8 @@ const updateQuestion = async (req, res) => {
     
     let question;
     const updateData = {
+      contentType: req.body.contentType === 'math' ? 'math' : 'text',
+      formulaLatex: req.body.formulaLatex || '',
       question: {
         english: req.body.question?.english || '',
         hindi: req.body.question?.hindi || ''
@@ -192,7 +199,8 @@ const updateQuestion = async (req, res) => {
       },
       options: req.body.options?.map(option => ({
         english: option.english || '',
-        hindi: option.hindi || ''
+        hindi: option.hindi || '',
+        formulaLatex: option.formulaLatex || ''
       })) || [],
       correctAnswer: req.body.correctAnswer,
       tags: req.body.tags || [],
@@ -268,7 +276,7 @@ const getAllQuestions = async (req, res) => {
     
     const questions = await Question.find({})
       .sort({ createdAt: -1 })
-      .select('_id question uid options correctAnswer tags createdAt updatedAt');
+      .select('_id question uid options correctAnswer contentType formulaLatex tags createdAt updatedAt');
 
     console.log(`✅ FOUND ${questions.length} total questions`);
 

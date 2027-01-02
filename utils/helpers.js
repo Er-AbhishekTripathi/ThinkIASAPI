@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const { JWT } = require('../config/constants');
 const { DEFAULT_STUDENT_MENUS } = require('./studentMenuCatalog');
 const { buildStudentNav } = require('./studentMenuTree');
+const { getQuestionPaperInstructions } = require('./questionPaperInstructions');
 
 const generateToken = (userId) => {
   return jwt.sign({ userId }, JWT.SECRET, { expiresIn: JWT.EXPIRES_IN });
@@ -204,10 +205,12 @@ const calculateRanking = (results, studentId) => {
   };
 };
 
-const formatTestForStudent = (test) => ({
+const formatTestForStudent = (test, instructionConfig) => ({
   _id: test._id,
   title: test.title,
+  titleHi: test.titleHi,
   description: test.description,
+  descriptionHi: test.descriptionHi,
   startTime: test.startTime,
   endTime: test.endTime,
   duration: test.duration,
@@ -218,6 +221,7 @@ const formatTestForStudent = (test) => ({
   status: test.status,
   introPage: test.introPage,
   introPageHi: test.introPageHi,
+  questionPaperInstructions: getQuestionPaperInstructions(test.questions.length, instructionConfig),
   introFontSize: test.introFontSize,
   examName: test.examName || '',
   paper: test.paper || '',

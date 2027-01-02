@@ -6,6 +6,8 @@ const Result = require('../models/Result');
 const User = require('../models/User');
 const { handleError } = require('../middleware/errorHandler');
 const messages = require('../utils/messages');
+const { getQuestionPaperInstructions } = require('../utils/questionPaperInstructions');
+const { getQuestionPaperInstructionConfig } = require('../services/questionPaperInstructionsService');
 
 const createTest = async (req, res) => {
   try {
@@ -28,7 +30,7 @@ const createTest = async (req, res) => {
       const series = !!test.seriesId;
       publishSystemNotification({
         title: `New test: ${test.title}`.slice(0,120),
-        titleHindi: `नया टेस्ट: ${test.title}`.slice(0,120),
+        titleHindi: `नया टेस्ट: ${test.titleHi || test.title}`.slice(0,120),
         body: series ? 'A new test series exam is available.' : 'A new Prelims test is available.',
         bodyHindi: series ? 'टेस्ट सीरीज़ का नया एग्जाम उपलब्ध है।' : 'प्रारंभिक परीक्षा का नया टेस्ट उपलब्ध है।',
         type: 'test_series',
@@ -53,8 +55,17 @@ const createTest = async (req, res) => {
 
 const getTests = async (req, res) => {
   try {
-    const tests = await TestService.getTestsByCreator(req.user._id);
-    res.json(tests);
+    const [tests, instructionConfig] = await Promise.all([
+      TestService.getTestsByCreator(req.user._id),
+      getQuestionPaperInstructionConfig()
+    ]);
+    res.json(tests.map(test => ({
+      ...test.toJSON(),
+      questionPaperInstructions: getQuestionPaperInstructions(
+        Array.isArray(test.questions) ? test.questions.length : 0,
+        instructionConfig
+      )
+    })));
   } catch (error) {
     handleError(res, error, messages.en.serverError);
   }

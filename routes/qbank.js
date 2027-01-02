@@ -3,6 +3,9 @@ const Test = require('../models/Test');
 const Question = require('../models/Question');
 const QbankState = require('../models/QbankState');
 const User = require('../models/User');
+const { auth, adminAuth } = require('../middleware/auth');
+const { cleanHtml } = require('../editor');
+const { validateQuestionPaperInstructionConfig } = require('../utils/questionPaperInstructions');
 
 const router = express.Router();
 
@@ -87,9 +90,43 @@ router.get('/state', async (req, res, next) => {
   }
 });
 
-router.put('/state', async (req, res, next) => {
+router.put('/state', auth, adminAuth, async (req, res, next) => {
   try {
-    await QbankState.findOneAndUpdate({}, { state: req.body }, { upsert: true, new: true });
+    const instructionConfig = req.body?.questionPaperInstructions;
+    let stateToSave = req.body;
+    if (instructionConfig !== undefined && instructionConfig !== null) {
+      const validationError = validateQuestionPaperInstructionConfig(instructionConfig);
+      if (validationError) return res.status(400).json({ success: false, message: validationError });
+
+      const sanitizeLanguage = content => typeof content.html === 'string'
+        ? { ...content, html: cleanHtml(content.html) }
+        : content;
+      const sanitizedInstructions = {
+        en: sanitizeLanguage(instructionConfig.en),
+        hi: sanitizeLanguage(instructionConfig.hi)
+      };
+      const sanitizedValidationError = validateQuestionPaperInstructionConfig(sanitizedInstructions);
+      if (sanitizedValidationError) {
+        return res.status(400).json({ success: false, message: sanitizedValidationError });
+      }
+      stateToSave = { ...req.body, questionPaperInstructions: sanitizedInstructions };
+    }
+
+    if (Array.isArray(stateToSave?.tests)) {
+      stateToSave = {
+        ...stateToSave,
+        tests: stateToSave.tests.map(item => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+          return {
+            ...item,
+            ...(typeof item.description === 'string' ? { description: cleanHtml(item.description) } : {}),
+            ...(typeof item.descriptionHi === 'string' ? { descriptionHi: cleanHtml(item.descriptionHi) } : {})
+          };
+        })
+      };
+    }
+
+    await QbankState.findOneAndUpdate({}, { state: stateToSave }, { upsert: true, new: true });
 
     const tests = Array.isArray(req.body?.tests) ? req.body.tests : [];
     const questions = Array.isArray(req.body?.questions) ? req.body.questions : [];
@@ -146,7 +183,7 @@ router.put('/state', async (req, res, next) => {
       const paper = typeof item.paper === 'string' ? item.paper.trim() : '';
       const payload = {
         title: String(item.name || item.title || 'Prelims Test'),
-        description: String(item.description || ''),
+        ...(typeof item.titleHi === 'string' ? { titleHi: item.titleHi.trim() } : {}),
         subject: /^essay$/i.test(subject) || /^essay$/i.test(paper) ? 'Essay' : subject,
         optionalSubject: typeof item.optionalSubject === 'string' ? item.optionalSubject.trim() : '',
         paper: /^essay$/i.test(subject) || /^essay$/i.test(paper) ? 'Essay' : paper,
@@ -156,8 +193,6 @@ router.put('/state', async (req, res, next) => {
         marksPerQuestion,
         negativeMarks: Number(item.negMarks ?? item.negativeMarks ?? 0) || 0,
         questionUids: questionIds.map(questionUid).filter(Boolean),
-        introPage: String(item.intro || item.introPage || ''),
-        introPageHi: String(item.introHi || item.introPageHi || ''),
         introFontSize: Number(item.introFontSize || 18) || 18,
         questionPaperPDF: String(item.questionPaperPDF || ''),
         questionPaperPDFHi: String(item.questionPaperPDFHi || ''),
@@ -167,6 +202,17 @@ router.put('/state', async (req, res, next) => {
         qbankKind,
         examName: String(item.exam || item.examName || '')
       };
+      if (typeof item.description === 'string') {
+        payload.description = cleanHtml(item.description);
+      }
+      if (typeof item.descriptionHi === 'string') {
+        payload.descriptionHi = cleanHtml(item.descriptionHi);
+      }
+
+      const introPage = [item.intro, item.introPage].find(value => typeof value === 'string' && value.trim());
+      const introPageHi = [item.introHi, item.introPageHi].find(value => typeof value === 'string' && value.trim());
+      if (typeof introPage === 'string' && introPage.trim()) payload.introPage = cleanHtml(introPage);
+      if (typeof introPageHi === 'string' && introPageHi.trim()) payload.introPageHi = cleanHtml(introPageHi);
 
       await Test.findOneAndUpdate({ qbankKey }, payload, { upsert: true, new: true, runValidators: true });
     }

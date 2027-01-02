@@ -7,9 +7,19 @@ const testSchema = new mongoose.Schema({
     required: true,
     trim: true
   },
+  titleHi: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   description: {
     type: String,
     trim: true
+  },
+  descriptionHi: {
+    type: String,
+    trim: true,
+    default: ''
   },
   subject: {
     type: String,

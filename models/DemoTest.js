@@ -6,6 +6,11 @@ const demoTestSchema = new mongoose.Schema({
     required: true,
     trim: true
   },
+  titleHi: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   description: {
     type: String,
     trim: true

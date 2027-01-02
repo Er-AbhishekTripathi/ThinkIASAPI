@@ -19,8 +19,11 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { requestLogger } = require('./utils/logger');
 const initializeAdmin = require('./utils/initializeAdmin');
 const { closeExpiredTestSeries } = require('./services/testSeriesLifecycle');
+const { auth, adminAuth } = require('./middleware/auth');
+const { editorRouter, UPLOAD_DIR } = require('./editor');
 
 const app = express();
+const requireAdmin = (req, res, next) => auth(req, res, () => adminAuth(req, res, next));
 
 // const cors = require('cors');
 
@@ -61,6 +64,8 @@ app.use(cors({
 app.use(express.json({limit: '10mb'})); // Increase limit for file uploads
 app.use(express.urlencoded({ extended: true }));
 app.use(requestLogger);
+app.use('/uploads/editor', express.static(UPLOAD_DIR));
+app.use('/api/editor', editorRouter(requireAdmin));
 
 // Routes
 app.use('/api/app/auth', require('./routes/appAuth'));

@@ -6,6 +6,7 @@ const messages = require('../utils/messages');
 const { examWindow, activeReopen } = require('../utils/examAccess');
 const { canAccessPlan } = require('../utils/planAccess');
 const ProctorSession = require('../models/ProctorSession');
+const { getQuestionPaperInstructionConfig } = require('../services/questionPaperInstructionsService');
 
 const getTests = async (req, res) => {
   try {
@@ -29,11 +30,12 @@ const getTests = async (req, res) => {
       tests = kind === 'mains'
         ? await TestService.getAvailableMainsTestsForStudent(req.user._id, optionalSubject, includeOptionalSubjects, paper)
         : await TestService.getAvailableTestsForStudent(req.user._id);
+      const instructionConfig = await getQuestionPaperInstructionConfig();
       
       // Check submission status for each test
       const testsWithSubmissionStatus = await Promise.all(
         tests.map(async (test) => {
-          const formattedTest = formatTestForStudent(test);
+          const formattedTest = formatTestForStudent(test, instructionConfig);
           
           // Check if student has already submitted this test
           const existingResult = await ResultService.getStudentTestResult(test._id, req.user._id);
@@ -78,13 +80,15 @@ const getTestById = async (req, res) => {
       const window = examWindow(test, reopen);
       if (existingResult) return res.status(400).json({ message: messages.en.testSubmitted, submitted: true });
       if (window.waiting) {
-        return res.json({ waiting: true, _id: test._id, title: test.title, description: test.description, startTime: test.startTime, endTime: test.endTime, duration: test.duration, startsInMs: window.startsInMs });
+        return res.json({ waiting: true, _id: test._id, title: test.title, titleHi: test.titleHi, description: test.description, descriptionHi: test.descriptionHi, startTime: test.startTime, endTime: test.endTime, duration: test.duration, startsInMs: window.startsInMs });
       }
       if (!window.canTake) return res.status(400).json({ message: messages.en.testEnded, ended: true, endTime: window.endTime });
       return res.json({
         _id: test._id,
         title: test.title,
+        titleHi: test.titleHi,
         description: test.description,
+        descriptionHi: test.descriptionHi,
         startTime: test.startTime,
         endTime: window.endTime,
         duration: test.duration,

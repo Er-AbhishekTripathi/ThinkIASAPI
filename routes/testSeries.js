@@ -12,6 +12,8 @@ const { publishSystemNotification } = require('../services/firebaseNotificationS
 const { closeExpiredTestSeries } = require('../services/testSeriesLifecycle');
 const { examWindow } = require('../utils/examAccess');
 const { slotDateTime, calendarDay, fromIst } = require('../utils/istTime');
+const { getQuestionPaperInstructionConfig } = require('../services/questionPaperInstructionsService');
+const { cleanHtml } = require('../editor');
 const allowed = ['intro', 'introHi', 'name', 'nameHi', 'description', 'descriptionHi', 'subject', 'optionalSubject', 'startDate', 'endDate', 'testDates', 'isActive', 'status'];
 const payload = body => Object.fromEntries(allowed.filter(key => body[key] !== undefined).map(key => [key, body[key]]));
 const slotTime = item => slotDateTime(item);
@@ -28,7 +30,7 @@ const serialize = (item, papers = []) => {
     })
   };
 };
-const papersFor = ids => Test.find({ seriesId: { $in: ids } }).select('title description startTime endTime duration marksPerQuestion negativeMarks questionUids seriesId slotId seriesKind isActive introPage introPageHi introFontSize').lean().then(papers => {
+const papersFor = ids => Test.find({ seriesId: { $in: ids } }).select('title titleHi description descriptionHi startTime endTime duration marksPerQuestion negativeMarks questionUids seriesId slotId seriesKind isActive introPage introPageHi introFontSize').lean().then(papers => {
   papers.forEach(paper => { paper.slotId = paper.slotId != null ? String(paper.slotId) : paper.slotId; });
   return papers;
 });
@@ -42,18 +44,23 @@ const ensurePapers = async item => {
       existing.endTime = endTime;
       existing.duration = slot.duration;
       if (!existing.title) existing.title = `${item.name} - ${startTime.toDateString()}`;
+      if (!existing.titleHi && item.nameHi) existing.titleHi = `${item.nameHi} - ${startTime.toDateString()}`;
       await existing.save();
       continue;
     }
     await Test.create({
       title: `${item.name} - ${startTime.toDateString()}`,
+      titleHi: item.nameHi ? `${item.nameHi} - ${startTime.toDateString()}` : '',
       description: item.description,
+      descriptionHi: item.descriptionHi || '',
       startTime,
       endTime,
       duration: slot.duration,
       marksPerQuestion: 2,
       negativeMarks: 0.66,
       questionUids: [],
+      introPage: item.intro || '',
+      introPageHi: item.introHi || '',
       isActive: true,
       seriesId: item._id,
       seriesKind: item.kind,
@@ -179,6 +186,9 @@ module.exports = kind => {
   }));
   router.post('/', handle(async (req, res) => {
     const changes = payload(req.body);
+    const sharedInstructions = await getQuestionPaperInstructionConfig();
+    if (!String(changes.intro || '').trim()) changes.intro = cleanHtml(sharedInstructions.en.html);
+    if (!String(changes.introHi || '').trim()) changes.introHi = cleanHtml(sharedInstructions.hi.html);
     if (changes.status) changes.isActive = changes.status === 'live';
     const item = await TestSeries.create({ ...changes, kind, createdBy: req.user._id });
     notify(item, req.user);
@@ -218,13 +228,18 @@ module.exports = kind => {
     const existing = await Test.findOne({ seriesId: item._id, slotId: slot._id });
     const body = {
       title: req.body.title || `${item.name} - ${startTime.toDateString()}`,
+      titleHi: typeof req.body.titleHi === 'string'
+        ? req.body.titleHi
+        : (item.nameHi ? `${item.nameHi} - ${startTime.toDateString()}` : ''),
       description: req.body.description || item.description,
+      descriptionHi: req.body.descriptionHi || item.descriptionHi || '',
       startTime, endTime,
       duration: req.body.duration || slot.duration,
       marksPerQuestion: req.body.marksPerQuestion ?? 2,
       negativeMarks: kind === 'mains' ? 0 : (req.body.negativeMarks ?? 0.66),
       questionUids: req.body.questionUids || [],
-      introPage: req.body.introPage || '',
+      introPage: req.body.introPage ?? (existing ? existing.introPage : item.intro || ''),
+      introPageHi: req.body.introPageHi ?? (existing ? existing.introPageHi : item.introHi || ''),
       isActive: req.body.isActive !== false,
       seriesId: item._id, seriesKind: kind, slotId: slot._id, createdBy: req.user._id
     };

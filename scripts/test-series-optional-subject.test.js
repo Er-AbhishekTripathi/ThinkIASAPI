@@ -232,3 +232,100 @@ test('student series listing supports all-subject queries and returns scheduled 
   const emptySlotResponse = await fetch(`${baseUrl}/series-ready/slots/slot-empty/questions`);
   assert.equal(emptySlotResponse.status, 404);
 });
+
+test('new test series and generated tests inherit shared bilingual introductions', async t => {
+  const sharedInstructions = {
+    en: { html: '<p>Shared English {{questionCount}}</p>' },
+    hi: { html: '<p>साझा हिन्दी {{questionCount}}</p>' }
+  };
+  let createdSeries;
+  let createdTest;
+  const item = {
+    _id: 'new-series',
+    name: 'New series',
+    nameHi: 'नई टेस्ट सीरीज़',
+    intro: sharedInstructions.en.html,
+    introHi: sharedInstructions.hi.html,
+    status: 'live',
+    isActive: true,
+    testDates: [{ _id: 'new-slot', date: '2026-12-02', time: '09:00', duration: 60 }],
+    toObject() {
+      return {
+        _id: this._id,
+        name: this.name,
+        nameHi: this.nameHi,
+        intro: this.intro,
+        introHi: this.introHi,
+        status: this.status,
+        isActive: this.isActive,
+        testDates: this.testDates.map(slot => ({ ...slot }))
+      };
+    }
+  };
+  item.testDates.id = id => item.testDates.find(slot => slot._id === id);
+
+  const Test = {
+    findOne: async () => null,
+    create: async payload => { createdTest = payload; return payload; },
+    find: () => ({ select: () => ({ lean: async () => [] }) }),
+    deleteMany: async () => ({ deletedCount: 0 })
+  };
+  const route = loadModule('routes/testSeries.js', {
+    '../models/TestSeries': {
+      create: async payload => { createdSeries = payload; return item; }
+    },
+    '../models/Test': Test,
+    '../models/Question': {},
+    '../models/MainsQuestion': {},
+    '../models/Result': {},
+    '../models/ExamReopen': {},
+    '../models/User': {},
+    '../middleware/auth': {
+      auth: (req, _res, next) => {
+        req.user = { role: 'admin', type: 'mains', _id: 'admin-id' };
+        next();
+      },
+      adminAuth: (_req, _res, next) => next()
+    },
+    '../services/firebaseNotificationService': { publishSystemNotification: async () => {} },
+    '../services/testSeriesLifecycle': { closeExpiredTestSeries: async () => {} },
+    '../services/questionPaperInstructionsService': {
+      getQuestionPaperInstructionConfig: async () => sharedInstructions
+    },
+    '../editor': { cleanHtml: html => html },
+    '../utils/examAccess': { examWindow: () => ({}) },
+    '../utils/istTime': {
+      slotDateTime: () => new Date('2026-12-02T09:00:00Z'),
+      calendarDay: () => '',
+      fromIst: () => new Date()
+    }
+  });
+  const app = express();
+  app.use(express.json());
+  app.use('/mains-ts', route('mains'));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/mains-ts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'New series',
+      nameHi: 'नई टेस्ट सीरीज़',
+      description: 'A test series',
+      startDate: '2026-12-01',
+      endDate: '2026-12-30',
+      testDates: [{ date: '2026-12-02', time: '09:00', duration: 60 }],
+      intro: '',
+      introHi: ''
+    })
+  });
+
+  assert.equal(response.status, 201);
+  assert.equal(createdSeries.intro, sharedInstructions.en.html);
+  assert.equal(createdSeries.introHi, sharedInstructions.hi.html);
+  assert.equal(createdTest.introPage, sharedInstructions.en.html);
+  assert.equal(createdTest.introPageHi, sharedInstructions.hi.html);
+  assert.match(createdTest.titleHi, /^नई टेस्ट सीरीज़ - /);
+});

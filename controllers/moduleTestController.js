@@ -114,6 +114,7 @@ const getModuleTestById = async (req, res) => {
     const testResponse = {
       _id: moduleTest._id,
       title: moduleTest.title,
+      titleHi: moduleTest.titleHi,
       description: moduleTest.description,
       isActive: moduleTest.isActive,
       createdBy: moduleTest.createdBy,
@@ -427,7 +428,8 @@ const getModuleTestLeaderboard = async (req, res) => {
     res.json({
       leaderboard: leaderboardWithRank,
       totalParticipants: submissions.length,
-      testTitle: moduleTest.title
+      testTitle: moduleTest.title,
+      testTitleHi: moduleTest.titleHi
     });
   } catch (error) {
     console.error('Get module test leaderboard error:', error);
@@ -447,6 +449,7 @@ const checkModuleTestAvailability = async (req, res) => {
       message: moduleTest.isActive ? 'Module test is available' : 'Module test is not active',
       totalQuestions: moduleTest.questionUids.length,
       title: moduleTest.title,
+      titleHi: moduleTest.titleHi,
       description: moduleTest.description
     });
   } catch (error) {
@@ -590,6 +593,7 @@ const getModuleModuleTest = async (req, res) => {
       moduleTest: {
         _id: moduleTest._id,
         title: moduleTest.title,
+        titleHi: moduleTest.titleHi,
         description: moduleTest.description,
         totalQuestions: questions.length,
         timeLimit: settings.timeLimit || null,

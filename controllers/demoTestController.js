@@ -89,6 +89,7 @@ const toggleDemoTestStatus = async (req, res) => {
       test: {
         _id: test._id,
         title: test.title,
+        titleHi: test.titleHi,
         isActive: test.isActive
       }
     });
@@ -266,6 +267,7 @@ const getStudentDemoTestResult = async (req, res) => {
       test: {
         _id: result.test._id,
         title: result.test.title,
+        titleHi: result.test.titleHi,
         description: result.test.description,
         duration: result.test.duration,
         marksPerQuestion: result.test.marksPerQuestion,

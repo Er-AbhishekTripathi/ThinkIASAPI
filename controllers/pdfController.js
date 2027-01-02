@@ -1,7 +1,16 @@
 const PDFDocument = require('pdfkit');
 const Test = require('../models/Test');
+const TestService = require('../services/testService');
+const ResultService = require('../services/resultService');
 const { handleError } = require('../middleware/errorHandler');
 const { attachDevanagariShaping } = require('../utils/devanagariShape');
+const { activeReopen, examWindow } = require('../utils/examAccess');
+const { canAccessPlan } = require('../utils/planAccess');
+const {
+  getQuestionPaperInstructions,
+  getQuestionPaperInstructionPdfItems
+} = require('../utils/questionPaperInstructions');
+const { getQuestionPaperInstructionConfig: loadQuestionPaperInstructionConfig } = require('../services/questionPaperInstructionsService');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,6 +21,14 @@ const testAPI = (req, res) => {
     message: 'PDF API is working!',
     timestamp: new Date().toISOString() 
   });
+};
+
+const getQuestionPaperInstructionConfig = async (req, res, next) => {
+  try {
+    res.json(await loadQuestionPaperInstructionConfig());
+  } catch (error) {
+    next(error);
+  }
 };
 
 // Base64 question paper generation
@@ -43,6 +60,29 @@ const getQuestionPaperBase64 = async (req, res) => {
       console.log('❌ Test not found');
       return res.status(404).json({ message: 'Test not found' });
     }
+
+    if (req.user.role !== 'admin') {
+      if (req.user.role !== 'student') {
+        return res.status(403).json({ message: 'Access denied.' });
+      }
+
+      const plan = test.qbankKind === 'mains' ? 'mains' : 'pre';
+      if (!canAccessPlan(req.user.type, plan)) {
+        return res.status(403).json({ success: false, message: `An active ${plan === 'mains' ? 'Mains' : 'Prelims'} plan is required.` });
+      }
+
+      if (!await TestService.isStudentTestVisible(test, req.user._id)) {
+        return res.status(404).json({ message: 'Test not found' });
+      }
+
+      const [reopen, existingResult] = await Promise.all([
+        activeReopen(test._id, req.user._id),
+        ResultService.getStudentTestResult(test._id, req.user._id)
+      ]);
+      if (examWindow(test, reopen).waiting && !existingResult) {
+        return res.status(403).json({ message: 'Question paper is available during or after the test window.' });
+      }
+    }
     
     console.log(`✅ Test found: ${test.title}, Questions: ${test.questions?.length || 0}`);
     
@@ -63,6 +103,7 @@ const getQuestionPaperBase64 = async (req, res) => {
       test.questions.sort((a, b) => (order.get(String(a.uid)) ?? 0) - (order.get(String(b.uid)) ?? 0));
     }
 
+    const instructionConfig = await loadQuestionPaperInstructionConfig();
     const doc = new PDFDocument({
       size: 'A4',
       margins: { top: 28, bottom: 18, left: 28, right: 28 }
@@ -102,7 +143,7 @@ const getQuestionPaperBase64 = async (req, res) => {
       });
       
       // Add content to PDF
-      addContentToPDF(doc, test, type, hindiFontBuffer);
+      addContentToPDF(doc, test, type, hindiFontBuffer, instructionConfig);
       
       doc.end();
     });
@@ -114,7 +155,7 @@ const getQuestionPaperBase64 = async (req, res) => {
 };
 
 // UPSC CSE booklet: cover with instructions, then two-column questions.
-function addContentToPDF(doc, test, type, hindiFontAvailable) {
+function addContentToPDF(doc, test, type, hindiFontAvailable, instructionConfig) {
   const hindi = type === 'hi';
   const hiFont = hindiFontAvailable ? 'Hindi' : 'Times-Roman';
   const bodyFont = hindi ? hiFont : 'Times-Roman';
@@ -181,18 +222,24 @@ function addContentToPDF(doc, test, type, hindiFontAvailable) {
     y = 40;
   };
 
-  const writeInstruction = (label, body) => {
+  const writeInstruction = (label, body, configuredFontSize) => {
     const font = hindi ? hiFont : 'Times-Roman';
-    const labelWidth = label.length > 2 ? 28 : 16;
-    const bodyWidth = contentWidth - labelWidth - 4;
-    doc.font(font).fontSize(8.4);
+    const hasLabel = Boolean(label);
+    const fontSize = Number.isFinite(configuredFontSize) ? configuredFontSize : 8.4;
+    const labelWidth = hasLabel
+      ? Math.max(label.length > 2 ? 28 : 16, fontSize * (label.length > 2 ? 1.8 : 1.2))
+      : 0;
+    const bodyWidth = contentWidth - labelWidth - (hasLabel ? 4 : 0);
+    doc.font(font).fontSize(fontSize);
     const height = doc.heightOfString(body, { width: bodyWidth, align: 'justify' });
     coverBreak(height + 4);
-    const shown = label.startsWith('(') ? label : `${label}.`;
-    doc.font('Times-Bold').fontSize(8.4).fillColor('#111111')
-      .text(shown, marginL, y, { width: labelWidth, lineBreak: false });
-    doc.font(font).fontSize(8.4).fillColor('#111111')
-      .text(body, marginL + labelWidth + 2, y, { width: bodyWidth, align: 'justify' });
+    if (hasLabel) {
+      const shown = label === '•' || label.startsWith('(') ? label : `${label}.`;
+      doc.font(hindi ? hiFont : 'Times-Bold').fontSize(fontSize).fillColor('#111111')
+        .text(shown, marginL, y, { width: labelWidth, lineBreak: false });
+    }
+    doc.font(font).fontSize(fontSize).fillColor('#111111')
+      .text(body, marginL + (hasLabel ? labelWidth + 2 : 0), y, { width: bodyWidth, align: 'justify' });
     y = doc.y + 3;
   };
 
@@ -257,47 +304,19 @@ function addContentToPDF(doc, test, type, hindiFontAvailable) {
   doc.moveTo(marginL, y).lineTo(pageWidth - marginR, y).strokeColor('#111111').lineWidth(1.2).stroke();
   y += 8;
 
+  const instructions = getQuestionPaperInstructions(questionCount, instructionConfig)[hindi ? 'hi' : 'en'];
   doc.font(hindi ? hiFont : 'Times-Bold').fontSize(12).fillColor('#111111')
-    .text(hindi ? 'अनुदेश' : 'INSTRUCTIONS', marginL, y, { width: contentWidth, align: 'center', underline: true });
+    .text(instructions.heading, marginL, y, { width: contentWidth, align: 'center', underline: true });
   y = doc.y + 6;
 
-  const instructions = hindi ? [
-    ['1', 'परीक्षा प्रारम्भ होने के तुरन्त बाद, आप इस परीक्षा पुस्तिका की पड़ताल अवश्य कर लें कि इसमें कोई बिना छपा, फटा या छूटा हुआ पृष्ठ अथवा प्रश्नांश आदि न हो। यदि ऐसा है, तो इसे सही परीक्षा पुस्तिका से बदल लें।'],
-    ['2', 'OMR उत्तर-पत्रक में उचित स्थान पर रोल नम्बर और परीक्षा पुस्तिका अनुक्रम A, B, C या D को ध्यान से भरना केवल उम्मीदवार की जिम्मेदारी है। किसी भी चूक या विसंगति पर उत्तर-पत्रक निरस्त कर दिया जाएगा।'],
-    ['3', 'इस परीक्षा पुस्तिका पर दिए गए कोष्ठक में अपना अनुक्रमांक लिखें। परीक्षा पुस्तिका पर और कुछ न लिखें।'],
-    ['4', `इस परीक्षा पुस्तिका में ${questionCount} प्रश्नांश (प्रश्न) दिए गए हैं। प्रत्येक प्रश्नांश में चार प्रत्युत्तर (उत्तर) दिए गए हैं। इनमें से एक प्रत्युत्तर चुनें। यदि एक से अधिक प्रत्युत्तर सही लगें, तो वही अंकित करें जो सर्वाधिक सही लगे। प्रत्येक प्रश्नांश के लिए केवल एक ही प्रत्युत्तर चुनना है।`],
-    ['5', 'अपने सभी प्रत्युत्तर अलग से दिए गए उत्तर-पत्रक पर ही अंकित करें। उत्तर-पत्रक में दिए गए निर्देश देखें।'],
-    ['6', 'सभी प्रश्नांशों के अंक समान हैं।'],
-    ['7', 'प्रत्युत्तर अंकित करने से पहले, प्रवेश प्रमाण-पत्र के साथ प्रेषित अनुदेशों के अनुसार उत्तर-पत्रक में आवश्यक विवरण भरें।'],
-    ['8', 'उत्तर-पत्रक भरने के बाद तथा परीक्षा के समापन पर केवल उत्तर-पत्रक अधीक्षक को सौंप दें। परीक्षा पुस्तिका अपने साथ ले जा सकते हैं।'],
-    ['9', 'कच्चे काम के लिए पत्रक परीक्षा पुस्तिका के अंत में संलग्न हैं।'],
-    ['10', 'गलत उत्तरों के लिए दंड : उम्मीदवार द्वारा दिए गए गलत उत्तरों के लिए दंड दिया जाएगा।'],
-    ['(i)', 'प्रत्येक प्रश्नांश के चार उत्तर हैं। प्रत्येक गलत उत्तर के लिए उस प्रश्न के अंकों का एक-तिहाई दंड के रूप में काटा जाएगा।'],
-    ['(ii)', 'एक से अधिक उत्तर देने पर उत्तर गलत माना जाएगा, भले ही उनमें एक उत्तर सही हो, और उसी तरह का दंड दिया जाएगा।'],
-    ['(iii)', 'यदि प्रश्न का उत्तर नहीं दिया जाता है, तो उस प्रश्न के लिए कोई दंड नहीं दिया जाएगा।']
-  ] : [
-    ['1', 'Immediately after the commencement of the examination, check that this test booklet does not have any unprinted, torn or missing page or item. If so, get it replaced by a complete test booklet.'],
-    ['2', 'It is the candidate’s responsibility to fill and encode the Roll Number and Test Booklet Series A, B, C or D at the appropriate places on the OMR Answer Sheet. Any omission or discrepancy will render the Answer Sheet liable for rejection.'],
-    ['3', 'Enter your Roll Number in the box provided on this test booklet. Do not write anything else on the test booklet.'],
-    ['4', `This test booklet contains ${questionCount} items (questions). Each item has four responses (answers). Choose the response you consider the best. Choose only one response for each item.`],
-    ['5', 'Mark all your responses only on the separate Answer Sheet provided. Read the directions on the Answer Sheet.'],
-    ['6', 'All items carry equal marks.'],
-    ['7', 'Before you mark your responses, fill in the particulars on the Answer Sheet as given in the instructions sent with your Admission Certificate.'],
-    ['8', 'After the examination, hand over only the Answer Sheet to the Invigilator. You may take the test booklet with you.'],
-    ['9', 'Sheets for rough work are appended at the end of the test booklet.'],
-    ['10', 'Penalty for wrong answers: there will be a penalty for wrong answers marked by a candidate.'],
-    ['(i)', 'Each question has four alternatives. For each wrong answer, one-third of the marks assigned to that question will be deducted as penalty.'],
-    ['(ii)', 'If more than one answer is given, it will be treated as a wrong answer even if one of the given answers is correct, and the same penalty will apply.'],
-    ['(iii)', 'If a question is left blank, there will be no penalty for that question.']
-  ];
+  getQuestionPaperInstructionPdfItems(instructions.html)
+    .forEach(({ label, text, fontSize }) => writeInstruction(label, text, fontSize));
 
-  instructions.forEach(([label, body]) => writeInstruction(label, body));
-
-  if (hindi) {
+  if (instructions.note) {
     y += 6;
     coverBreak(20);
     doc.font('Times-Italic').fontSize(8).fillColor('#111111')
-      .text('Note : English version of the instructions is printed on the back cover of this Booklet.', marginL, y, { width: contentWidth });
+      .text(instructions.note, marginL, y, { width: contentWidth });
   }
 
   paintFooter();
@@ -404,6 +423,7 @@ function isDevanagariScript(text) {
 // Export functions
 module.exports = {
   testAPI,
+  getQuestionPaperInstructionConfig,
   getQuestionPaperBase64,
   addContentToPDF
 };
